@@ -29,7 +29,13 @@ app.get('/health', (_req, res) => res.send('ok'));
 const link = require('./link.js');
 app.get('/share', (_req, res) => res.set('Cache-Control', 'no-store').json({ url: link.get(PORT) }));
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 1e5 });
+const io = new Server(server, {
+  pingInterval: 10000,
+  pingTimeout: 20000, // a hiccup of 20 seconds does not drop anyone
+  maxHttpBufferSize: 1e5,
+  // Big messages are squeezed for slow connections. No memory is kept between messages.
+  perMessageDeflate: { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 3 } },
+});
 
 // ---------------------------------------------------------------- constants
 const DURATIONS = { reveal: 20, announce: 8, hunter: 30, quickEnd: 3 };
@@ -71,6 +77,7 @@ function friendIdOf(token) {
   return `${c.slice(0, 4)}-${c.slice(4)}`;
 }
 const getP = (room, id) => room.players.find((p) => p.id === id);
+const isToken = (t) => typeof t === 'string' && t.length >= 16 && t.length <= 100;
 const reply = (cb, error) => { if (typeof cb === 'function') cb(error ? { error } : { ok: true }); };
 
 function addLog(room, text) {
@@ -118,9 +125,11 @@ function createRoom() {
 function deleteRoom(room) {
   clearTimeout(room.timer);
   rooms.delete(room.code);
+  checkClaims(room);
 }
 
 const HOST_AWAY_MS = Number(process.env.HOST_AWAY_MS) || 30000; // phones drop out for a moment all the time
+const LOBBY_SEAT_MS = Number(process.env.LOBBY_SEAT_MS) || 180000; // how long the lobby keeps an empty seat
 function ensureHost(room) {
   const host = getP(room, room.hostId);
   if (host && (host.connected || Date.now() - (host.droppedAt || 0) < HOST_AWAY_MS)) return;
@@ -141,11 +150,79 @@ function attachSocket(room, p, socket) {
   p.connected = true;
   p.voice = false;
   p.walk = null;
+  p.ms = socket.lagMs ?? null;
+  setQuality(p, 0, true);
   socket.data.code = room.code;
   socket.data.pid = p.id;
   room.emptySince = null;
   ensureHost(room);
 }
+
+/** Sit down (again): used by join and by an approved claim. */
+function takeSeat(room, p, socket, look) {
+  if (look) p.look = Look.clean(look);
+  attachSocket(room, p, socket);
+  shareLooks(room, p);
+  broadcast(room);
+  socket.emit('chatHistory', chatHistory(room, p));
+}
+
+// ---------------------------------------------------------------- claims: an offline player's seat, asked for from another device
+const CLAIM_MS = Number(process.env.CLAIM_MS) || 60000;
+const CLAIM_REST_MS = 20000; // after a "no", before anyone may ask for that seat again
+const claims = new Map(); // id -> { id, room, p, hostId, hostSocket, socket, token, look, leave, timer }
+const sameName = (room, name) => name && room.players.find((x) => x.name.toLowerCase() === name.toLowerCase());
+
+/** Close a claim. The claimer hears why, unless there is no reason to give. */
+function endClaim(c, error) {
+  if (!claims.delete(c.id)) return;
+  clearTimeout(c.timer);
+  io.to(c.hostSocket).emit('claimGone', { id: c.id });
+  if (error) c.socket.emit('claimEnded', { error });
+}
+
+/** Why this claim can no longer be granted, or null. */
+function claimProblem(c) {
+  const { room, p } = c;
+  if (rooms.get(room.code) !== room) return 'That room is closed.';
+  if (!room.players.includes(p)) return 'That seat is gone.';
+  if (p.connected) return `${p.name} is already back in the game.`;
+  if (room.hostId !== c.hostId) return 'The host changed. Please ask again.';
+  const host = getP(room, c.hostId);
+  if (!host.connected || host.socketId !== c.hostSocket) return 'The host lost the connection. Please ask again in a moment.';
+  return null;
+}
+function checkClaims(room) {
+  for (const c of claims.values()) {
+    const why = c.room === room && claimProblem(c);
+    if (why) endClaim(c, why);
+  }
+}
+
+// ---------------------------------------------------------------- connection quality: 0 good, 1 slow, 2 bad
+const QUALITY = ['good', 'slow', 'bad'];
+function setQuality(p, q, fresh) {
+  if (fresh) { p.jam = 0; p.walkKey = null; p.nextWalk = 0; }
+  if (p.q === q) return;
+  p.q = q;
+  if (p.socketId) io.to(p.socketId).emit('quality', QUALITY[q]);
+}
+/** Worse at once, better only when clearly better, so it does not flicker. */
+function rateConnection(p) {
+  const level = (ms, jam) => (p.ms >= ms[1] || p.jam >= jam[1] ? 2 : p.ms >= ms[0] || p.jam >= jam[0] ? 1 : 0);
+  const worst = level([250, 500], [0.35, 0.7]), best = level([190, 400], [0.12, 0.4]);
+  setQuality(p, worst > p.q ? worst : Math.min(p.q, best));
+}
+
+// Everyone in a room sees everyone's connection speed.
+setInterval(() => {
+  for (const room of rooms.values()) {
+    const list = room.players.filter((p) => p.connected && p.socketId && p.ms != null);
+    if (!list.length) continue;
+    const pings = Object.fromEntries(list.map((p) => [p.id, p.ms]));
+    for (const p of room.players) if (p.connected && p.socketId) io.to(p.socketId).volatile.emit('pings', pings);
+  }
+}, 4000).unref();
 
 // ---------------------------------------------------------------- characters
 const looksOf = (list) => Object.fromEntries(list.map((p) => [p.id, (p.look ||= Look.fromId(p.id))]));
@@ -155,14 +232,32 @@ function shareLooks(room, p) {
   for (const x of room.players) if (x.socketId) io.to(x.socketId).emit('looks', looksOf(x === p ? room.players : [p]));
 }
 
-// Everyone walking in the village hears where the others are, about 12 times a second.
+// Everyone walking in the village hears where the others are: about 12 times a second,
+// less often on a slow connection, and once a second while nobody moves.
+const WALK_EVERY = [80, 200, 400];
+function sendWalkers(p, data, key, now) {
+  const every = WALK_EVERY[p.q];
+  if (now < p.nextWalk - 40 || (p.walkKey === key && now - p.walkAt < 1000)) return;
+  const conn = io.sockets.sockets.get(p.socketId)?.conn;
+  if (!conn) return;
+  p.nextWalk = Math.max(p.nextWalk + every, now + every / 2);
+  const stuck = !conn.transport.writable; // the last message has not even left yet
+  p.jam = p.jam * 0.9 + (stuck ? 0.1 : 0);
+  rateConnection(p);
+  if (stuck) return; // it would be dropped
+  p.walkKey = key;
+  p.walkAt = now;
+  io.to(p.socketId).volatile.compress(p.q > 0).emit('walkers', data);
+}
 setInterval(() => {
   for (const room of rooms.values()) {
     if (!room.walkers) continue;
     const list = room.players.filter((p) => p.walk && p.socketId);
     room.walkers = list.length > 0;
+    if (!list.length) continue;
     const data = list.map((p) => [p.id, ...p.walk]);
-    for (const p of list) io.to(p.socketId).volatile.emit('walkers', data);
+    const key = JSON.stringify(data), now = Date.now();
+    for (const p of list) sendWalkers(p, data, key, now);
   }
 }, 80).unref();
 
@@ -430,6 +525,7 @@ function viewFor(room, me) {
 
 function broadcast(room) {
   if (!rooms.has(room.code)) return;
+  checkClaims(room); // the host may have changed, or the player may be back
   for (const p of room.players) {
     if (p.connected && p.socketId) io.to(p.socketId).emit('state', viewFor(room, p));
   }
@@ -437,6 +533,11 @@ function broadcast(room) {
 
 // ---------------------------------------------------------------- sockets
 io.on('connection', (socket) => {
+  // An empty message must never reach a handler as null: reading from it would stop the whole server.
+  socket.use((packet, next) => {
+    if (packet[1] === null && packet[0] !== 'walk' && packet[0] !== 'lag') packet[1] = {};
+    next();
+  });
   const ctx = () => {
     const room = rooms.get(socket.data.code);
     const p = room && getP(room, socket.data.pid);
@@ -467,6 +568,7 @@ io.on('connection', (socket) => {
   socket.on('create', ({ name, token, look } = {}, cb) => {
     name = cleanName(name);
     if (!name) return reply(cb, 'Enter your name first.');
+    dropClaim();
     leaveCurrent();
     const room = createRoom();
     const p = { id: newId(), token: String(token || newId()), name, socketId: null, connected: false, role: null, alive: true };
@@ -488,6 +590,12 @@ io.on('connection', (socket) => {
     if (!p) {
       name = cleanName(name);
       if (!name) return reply(cb, 'Enter your name first.');
+      const namesake = sameName(room, name);
+      if (namesake && !namesake.connected) {
+        if (typeof cb === 'function') cb({ error: `${namesake.name} is offline in this room. If that is you, ask the host to let you in.`, claim: true });
+        return;
+      }
+      if (namesake && room.phase !== 'lobby') return reply(cb, `${namesake.name} still looks connected. If that is you, try again in half a minute.`);
       if (room.phase !== 'lobby') return reply(cb, 'A game is in progress. Join when it ends.');
       if (room.players.length >= MAX_PLAYERS) return reply(cb, 'This room is full.');
       if (room.players.some((x) => x.name.toLowerCase() === name.toLowerCase())) return reply(cb, 'That name is taken in this room.');
@@ -495,12 +603,78 @@ io.on('connection', (socket) => {
       room.players.push(p);
     }
     if (socket.data.code && socket.data.code !== room.code) leaveCurrent();
-    if (look) p.look = Look.clean(look);
-    attachSocket(room, p, socket);
-    shareLooks(room, p);
-    broadcast(room);
-    socket.emit('chatHistory', chatHistory(room, p));
+    dropClaim();
+    takeSeat(room, p, socket, look);
     reply(cb);
+  });
+
+  // ---------------------------------------------------------- coming back
+  /** Is my last game still there? Says nothing else about the room. */
+  socket.on('peek', (d, cb) => {
+    if (typeof cb !== 'function') return;
+    const { code, token } = d || {};
+    const room = !tooFast('peek', 5) && typeof code === 'string' && rooms.get(code.toUpperCase());
+    if (!room) return cb({ ok: false });
+    cb({ ok: true, phase: room.phase, mine: isToken(token) && room.players.some((x) => x.token === token) });
+  });
+
+  /** Forget what this socket is asking for. */
+  function dropClaim() {
+    for (const c of claims.values()) if (c.socket === socket) endClaim(c);
+  }
+  socket.on('claimSeat', (d, cb) => {
+    const { code, name, token, look } = d || {};
+    if (tooFast('claim', 3)) return reply(cb, 'Slow down a little.');
+    if (typeof code !== 'string' || code.length > 8 || typeof name !== 'string' || name.length > 64 || !isToken(token)) return reply(cb, 'That did not work. Reload the page and try again.');
+    const room = rooms.get(code.toUpperCase().trim());
+    if (!room) return reply(cb, 'Room not found. Check the code.');
+    if (ctx().room === room) return reply(cb, 'You are already in this room.');
+    const p = sameName(room, cleanName(name));
+    if (!p || p.connected || room.players.some((x) => x.token === token)) return reply(cb, 'There is no empty seat with that name.');
+    const open = [...claims.values()];
+    if (open.some((c) => c.socket === socket)) return reply(cb, 'You are already asking for a seat.');
+    if (open.some((c) => c.p === p)) return reply(cb, 'Someone is already asking for that seat.');
+    if (Date.now() < (p.claimRest || 0)) return reply(cb, 'The host just said no. Wait a little before you ask again.');
+    const host = getP(room, room.hostId);
+    if (!host || !host.connected) return reply(cb, 'Nobody in the room can let you in right now.');
+    const c = { id: newId(), room, p, hostId: host.id, hostSocket: host.socketId, socket, token, look, leave: leaveCurrent };
+    c.timer = setTimeout(() => endClaim(c, 'The host did not answer. You can ask again.'), CLAIM_MS);
+    claims.set(c.id, c);
+    io.to(host.socketId).emit('claim', { id: c.id, name: p.name });
+    reply(cb);
+  });
+  socket.on('cancelClaim', (_d, cb) => { dropClaim(); reply(cb); });
+  socket.on('answerClaim', (d, cb) => {
+    const { id, ok } = d || {};
+    const c = claims.get(id);
+    if (!c || c.hostSocket !== socket.id) return reply(cb, 'That request is over.');
+    const { room, p } = ctx();
+    let why = claimProblem(c);
+    if (!why && (room !== c.room || p.id !== c.hostId)) why = 'The host changed. Please ask again.';
+    if (!why && c.room.players.some((x) => x.token === c.token)) why = 'You already have a seat in this room.';
+    if (why) { endClaim(c, why); return reply(cb, 'That request is over.'); }
+    if (ok !== true) {
+      c.p.claimRest = Date.now() + CLAIM_REST_MS;
+      endClaim(c, 'The host said no.');
+      return reply(cb);
+    }
+    endClaim(c);
+    c.leave(); // whatever other room the claimer was in
+    c.p.token = c.token; // the old device can no longer use this seat
+    c.p.friendId = null;
+    c.socket.emit('claimed', { code: c.room.code });
+    takeSeat(c.room, c.p, c.socket, c.look);
+    reply(cb);
+  });
+
+  /** Round trip check. The answer times it; the number is what the device measured so far. */
+  socket.on('lag', (ms, cb) => {
+    if (tooFast('lag', 12)) return;
+    if (typeof cb === 'function') cb();
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return;
+    socket.lagMs = clampInt(ms, 0, 9999, 0);
+    const { p } = ctx();
+    if (p) { p.ms = socket.lagMs; rateConnection(p); }
   });
 
   socket.on('leave', (_d, cb) => { leaveCurrent(); reply(cb); });
@@ -526,7 +700,7 @@ io.on('connection', (socket) => {
     const target = getP(room, playerId);
     if (!target || target === p) return reply(cb, 'Invalid player.');
     const s = target.socketId && io.sockets.sockets.get(target.socketId);
-    if (s) { s.data = {}; s.emit('kicked', 'The host removed you from the room.'); }
+    if (s) { s.data = {}; s.emit('kicked', 'The host removed you from the room.', true); }
     removePlayer(room, target);
     broadcast(room);
     reply(cb);
@@ -627,6 +801,7 @@ io.on('connection', (socket) => {
     if (!room || tooFast('walk', 110)) return;
     const next = isOpenPhase(room) ? cleanWalk(w) : null;
     const changed = !next !== !p.walk;
+    if (changed) { p.walkKey = null; p.jam = 0; }
     p.walk = next;
     if (next) room.walkers = true;
     if (changed) broadcast(room);
@@ -729,13 +904,15 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     goOffline();
+    dropClaim();
     const { room, p } = ctx();
     if (!room) return;
     p.connected = false;
     p.voice = false;
     p.walk = null;
     p.socketId = null;
-    p.droppedAt = Date.now();
+    p.ms = null;
+    const at = p.droppedAt = Date.now();
     if (room.hostId === p.id) {
       setTimeout(() => {
         if (!rooms.has(room.code) || p.connected || room.hostId !== p.id) return;
@@ -746,13 +923,13 @@ io.on('connection', (socket) => {
     if (!room.players.some((x) => x.connected)) room.emptySince = Date.now();
     endEarly(room);
     if (room.phase === 'lobby') {
-      // Give them a minute to come back (phone screen lock, refresh...) before removing.
+      // Give them time to come back (phone screen lock, refresh, bad network...) before removing.
       setTimeout(() => {
-        if (rooms.has(room.code) && room.phase === 'lobby' && !p.connected && room.players.includes(p)) {
+        if (rooms.has(room.code) && room.phase === 'lobby' && !p.connected && p.droppedAt === at && room.players.includes(p)) {
           removePlayer(room, p);
           broadcast(room);
         }
-      }, 60000);
+      }, LOBBY_SEAT_MS);
     }
     broadcast(room);
   });

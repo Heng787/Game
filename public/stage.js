@@ -55,6 +55,7 @@
     if (can && !button) {
       button = document.createElement('button');
       button.id = 'stage-toggle';
+      button.className = 'k-village';
       button.type = 'button';
       button.addEventListener('click', () => {
         shown = !shown;

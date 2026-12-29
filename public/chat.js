@@ -29,14 +29,14 @@
     panel.setAttribute('aria-label', 'Chat');
 
     const head = el('div', 'ww-chat-head');
-    const x = button('ghost tiny', '✕', close);
+    const x = button('ghost tiny k-close', '✕', close);
     x.setAttribute('aria-label', 'Close chat');
     head.append(el('h2', '', 'Chat'), x);
 
     const voice = el('div', 'ww-chat-voice');
-    const join = button('ghost tiny', 'Join voice', () => window.WWVoice && window.WWVoice.join());
-    const mute = button('ghost tiny', 'Mute', () => window.WWVoice && window.WWVoice.setMuted(!window.WWVoice.status().muted));
-    const leave = button('danger tiny', 'Leave voice', () => window.WWVoice && window.WWVoice.leave());
+    const join = button('ghost tiny k-voice', 'Join voice', () => window.WWVoice && window.WWVoice.join());
+    const mute = button('ghost tiny k-voice', 'Mute', () => window.WWVoice && window.WWVoice.setMuted(!window.WWVoice.status().muted));
+    const leave = button('danger tiny k-leave', 'Leave voice', () => window.WWVoice && window.WWVoice.leave());
     const vstatus = el('div', 'ww-chat-vstatus small muted');
     vstatus.setAttribute('role', 'status');
     const who = el('div', 'ww-chat-who small');
@@ -58,7 +58,7 @@
     input.autocomplete = 'off';
     input.enterKeyHint = 'send';
     input.setAttribute('aria-label', 'Message');
-    const sendBtn = el('button', 'primary', 'Send');
+    const sendBtn = el('button', 'primary k-send', 'Send');
     sendBtn.type = 'submit';
     form.append(input, sendBtn);
     form.addEventListener('submit', (e) => {

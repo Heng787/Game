@@ -68,7 +68,6 @@
     notifyModules();
   });
   socket.on('kicked', (msg) => { leftRoom(); toast(msg); });
-  socket.on('disconnect', () => { if (homeView !== 'quit') toast('Connection lost. Reconnecting…'); });
 
   // ------------------------------------------------------------ characters & the village
   const looks = {}; // player id -> look
@@ -181,7 +180,10 @@
   }
 
   function send(ev, data) {
-    socket.emit(ev, data || {}, (res) => { if (res && res.error) toast(res.error); });
+    socket.emit(ev, data || {}, (res) => {
+      if (res && res.claim) return WWLink.askSeat(data); // my seat, but another device: the host decides
+      if (res && res.error) toast(res.error);
+    });
   }
 
   // ------------------------------------------------------------ sound & narration
@@ -341,7 +343,7 @@
       </div></div>`;
       return;
     }
-    const unread = WWFriends.unread();
+    const unread = WWFriends.unread(), last = WWLink.lastRoom();
     $app.innerHTML = `<div class="menu3d"><div class="menu-card">
       ${title}
       <p class="sub">${urlCode ? `You have been summoned to room <b>${esc(urlCode)}</b>.` : 'Trust no one after dark.'}</p>
@@ -350,6 +352,7 @@
         <input id="code" class="code" type="text" maxlength="4" placeholder="CODE" aria-label="Room code" value="${esc(urlCode)}" autocomplete="off">
         <button class="${urlCode ? 'primary' : ''}" data-action="join">Join</button>
       </div>
+      ${last ? `<button class="big" data-action="returnGame">Return to your game (${esc(last.code)})</button>` : ''}
       <nav class="menu" aria-label="Main menu">
         <button class="slab lead" data-action="host"><span>Hosting</span></button>
         <button class="slab" data-action="character"><span>Character</span></button>
@@ -427,7 +430,7 @@
       <li class="${p.id === S.meId ? 'me' : ''}">
         <span class="pname">${p.id === S.hostId ? '👑 ' : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>
         ${p.wins > 0 ? `<span class="tag">🏆 ${p.wins}</span>` : ''}
-        ${p.connected ? '' : '<span class="tag off">offline</span>'}
+        ${p.connected ? WWLink.badge(p.id) : '<span class="tag off">offline</span>'}
         ${p.walking ? '<span class="tag">in the village</span>' : ''}
         ${p.id !== S.meId && p.connected && !WWFriends.isFriend(p.friendId) ? `<button class="tiny" data-action="addFriend" data-id="${p.id}" aria-label="Add ${esc(p.name)} as a friend">+ Friend</button>` : ''}
         ${host && p.id !== S.meId ? `<button class="tiny danger" data-action="kick" data-id="${p.id}">Kick</button>` : ''}
@@ -456,7 +459,7 @@
       <div class="panel center">
         <h3>Room code</h3>
         <div class="room-code">${esc(S.code)}</div>
-        <div class="row"><button data-action="copy">📋 Copy invite link</button><button data-action="friends">Invite friends</button></div>
+        <div class="row"><button data-action="copy">Copy invite link</button><button data-action="friends">Invite friends</button></div>
         ${!isLocal ? '' : shareUrl ? '<p class="small muted">✅ The invite link works for friends anywhere.</p>'
           : '<p class="small muted">⚠️ The friends link is not ready. Until it is, the invite link only works on this PC. If you just started the game, wait a few seconds.</p>'}
       </div>
@@ -482,7 +485,7 @@
       </div>
 
       ${host
-        ? `<button class="primary big" data-action="start" ${need || problem ? 'disabled' : ''}>${need ? `Need ${need} more player${need > 1 ? 's' : ''}` : '🌕 Start Game'}</button>
+        ? `<button class="primary big" data-action="start" ${need || problem ? 'disabled' : ''}>${need ? `Need ${need} more player${need > 1 ? 's' : ''}` : 'Start Game'}</button>
           ${!need && problem ? `<p class="center small warn">${problem}</p>` : ''}`
         : '<p class="center muted">Waiting for the host to start the game…</p>'}
       ${footer()}`;
@@ -587,7 +590,7 @@
         return `<div class="panel center">
           <h2>Check your secret role</h2>
           <p class="muted">Tap the card above. Don't say it on Discord! Day 1 begins when everyone is ready.</p>
-          <button class="primary big" data-action="ready" ${r.me ? 'disabled' : ''}>${r.me ? 'Waiting for others…' : "✅ I'm ready"}</button>
+          <button class="primary big" data-action="ready" ${r.me ? 'disabled' : ''}>${r.me ? 'Waiting for others…' : "I'm ready"}</button>
           <div class="progress"><div style="width:${(r.count / r.total) * 100}%"></div></div>
           <p class="small muted">${r.count}/${r.total} ready</p></div>`;
       }
@@ -610,7 +613,7 @@
           <div class="bigicon">${first ? '🤝' : '🗣️'}</div>
           <h2>${first ? 'Meet the village' : 'Talk it out!'}</h2>
           <p class="muted">${first ? 'Say hello and get to know each other. There is no vote today. Night begins when the timer ends.' : 'Share suspicions, defend yourself, catch the liars. Voting starts when the timer ends.'}</p>
-          ${me.alive && !me.away ? `<button class="${sk.me ? '' : 'primary'} big" data-action="skip">${sk.me ? '↩️ Cancel and keep talking' : first ? '🌙 Ready for night' : '⏭️ Ready to vote'}</button>` : ''}
+          ${me.alive && !me.away ? `<button class="${sk.me ? '' : 'primary'} big" data-action="skip">${sk.me ? 'Cancel and keep talking' : first ? 'Ready for night' : 'Ready to vote'}</button>` : ''}
           <p class="small muted">${sk.count}/${sk.needed} players are ${first ? 'ready for night' : 'ready to vote'}</p>
           ${isHost() ? `<button class="tiny ghost" data-action="forceVote">Host: start the ${first ? 'night' : 'vote'} now</button>` : ''}
         </div>`;
@@ -640,7 +643,7 @@
             <div class="big-emoji">${icon[w.team] || '🏁'}</div>
             <div class="wtitle">${esc(w.title)}</div>
             <p class="muted">${w.playerIds.map((id) => esc(pName(id))).join(', ')}</p></div>`).join('')}
-          ${isHost() ? '<button class="primary big" data-action="lobby">🔁 Play again</button>' : '<p class="muted">Waiting for the host to start a new round…</p>'}
+          ${isHost() ? '<button class="primary big" data-action="lobby">Play again</button>' : '<p class="muted">Waiting for the host to start a new round…</p>'}
         </div>
         <div class="panel"><h3>All roles</h3><ul class="plist">${roles}</ul></div>`;
       }
@@ -725,7 +728,7 @@
         info: (p) => { const w = votersFor(p.id); return w.length ? `🗳️ ${w.length}: ${w.join(', ')}` : ''; },
       })}
       <button class="big ${mine === 'skip' ? 'primary' : ''}" style="margin-top:10px" data-action="vote" data-id="skip" ${v.canVote && (v.canSkip || v.mustSkip) ? '' : 'disabled'}>
-        🤷 Skip vote${skipVoters.length ? ` (${skipVoters.length}: ${skipVoters.join(', ')})` : ''}</button>
+        Skip vote${skipVoters.length ? ` (${skipVoters.length}: ${skipVoters.join(', ')})` : ''}</button>
     </div>`;
   }
 
@@ -741,7 +744,7 @@
       if (p.away) tags += '<span class="tag">🚪 away</span>';
       if (p.silenced) tags += '<span class="tag">🤐 silenced</span>';
       if (p.wins > 0) tags += `<span class="tag">🏆 ${p.wins}</span>`;
-      if (!p.connected) tags += '<span class="tag off">offline</span>';
+      tags += p.connected ? WWLink.badge(p.id) : '<span class="tag off">offline</span>';
       return `<li class="${p.id === S.meId ? 'me' : ''} ${p.alive ? '' : 'dead'}">
         <span>${p.alive ? '🙂' : '💀'}</span>
         <span class="pname">${p.id === S.hostId ? '👑 ' : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>${tags}</li>`;
@@ -852,6 +855,7 @@
       case 'host': homeView = 'host'; render(); break;
       case 'menu': homeView = 'menu'; render(); break;
       case 'friends': WWFriends.open(); break;
+      case 'returnGame': { const last = WWLink.lastRoom(); if (last) joinRoom(last.code); break; }
       case 'explore': openVillage(); break;
       case 'character': openCharacter(); break;
       case 'settings': WWSettings.open(); break;
@@ -922,6 +926,13 @@
   });
 
   const ctx = { socket, getState: () => S, toast, getName: () => store.name, joinRoom };
+  WWLink.init(ctx);
+  WWLink.onLastRoom(() => {
+    if (S || homeView !== 'menu') return;
+    const typed = ['name', 'code'].map((id) => document.getElementById(id)).filter(Boolean).map((n) => [n.id, n.value, n === document.activeElement]);
+    render(); // what was typed stays
+    for (const [id, value, focus] of typed) { const n = document.getElementById(id); n.value = value; if (focus) n.focus(); }
+  });
   [WWSettings, WWFriends, WWChat, WWVoice].forEach((m) => m.init(ctx));
   WWFriends.onChange(() => {
     if (S && S.phase === 'lobby') return render();

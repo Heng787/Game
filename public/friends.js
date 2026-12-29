@@ -187,8 +187,8 @@
     if (!tray) document.body.append(tray = el('div', { className: 'ww-prompts' }));
     const card = el('div', { className: 'ww-prompt' }, el('p', { textContent: text }),
       el('div', { className: 'ww-actions' },
-        button(yes, 'primary', () => { dismiss(key); onYes(); }),
-        button(no, 'ghost', () => { dismiss(key); onNo(); })));
+        button(yes, 'primary k-ok', () => { dismiss(key); onYes(); }),
+        button(no, 'ghost k-back', () => { dismiss(key); onNo(); })));
     card.setAttribute('role', 'status');
     cards.set(key, card);
     tray.append(card);
@@ -236,9 +236,9 @@
       el('div', { className: 'ww-who' }, el('span', { className: 'ww-dot', ariaHidden: 'true' }),
         el('strong'), el('span', { className: 'ww-status muted small' })),
       el('div', { className: 'ww-actions' },
-        button('Invite', 'ww-invite', () => send('friendInvite', { to: id }, (res) => res && ctx.toast('Invite sent.'))),
-        button('Chat', 'ww-chatbtn', () => showDm(id)),
-        button('Remove', 'danger', () => {
+        button('Invite', 'ww-invite k-invite', () => send('friendInvite', { to: id }, (res) => res && ctx.toast('Invite sent.'))),
+        button('Chat', 'ww-chatbtn k-chat', () => showDm(id)),
+        button('Remove', 'danger k-danger', () => {
           if (!window.confirm(`Remove ${friend(id)?.name || 'this friend'} from your friends?`)) return;
           friends = friends.filter((f) => f.id !== id);
           delete dms[id];
@@ -278,13 +278,13 @@
       rows(view.requests, incoming, (p) => p.id, (p) => el('div', { className: 'ww-person' },
         el('strong'),
         el('div', { className: 'ww-actions' },
-          button('Accept', 'primary', () => accept(incoming.find((x) => x.id === p.id) || p)),
-          button('Decline', 'ghost', () => decline(p.id)))),
+          button('Accept', 'primary k-ok', () => accept(incoming.find((x) => x.id === p.id) || p)),
+          button('Decline', 'ghost k-danger', () => decline(p.id)))),
       (row, p) => { row.querySelector('strong').textContent = `${p.name} (${p.id})`; });
       rows(view.list, friends, (f) => f.id, friendRow, updateFriend, 'No friends yet. Share your code or add theirs.');
       rows(view.recent, recent, (p) => p.id + p.name, (p) => el('div', { className: 'ww-person' },
         el('strong', { textContent: p.name }),
-        button('Add', 'ghost', () => addPlayer(p.id))),
+        button('Add', 'ghost k-addfriend', () => addPlayer(p.id))),
       (row, p) => {
         const here = !!state?.players?.some((x) => x.id === p.id && x.name === p.name);
         const b = row.querySelector('button');
@@ -318,7 +318,7 @@
     delete unreadBy[id];
     const input = el('input', { type: 'text', maxLength: 200, autocomplete: 'off', placeholder: 'Message…' });
     input.setAttribute('aria-label', 'Message');
-    const go = el('button', { type: 'submit', className: 'primary', textContent: 'Send' });
+    const go = el('button', { type: 'submit', className: 'primary k-send', textContent: 'Send' });
     const form = el('form', { className: 'ww-inline' }, input, go);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -340,7 +340,7 @@
     view.messages = el('div', { className: 'ww-messages' });
     view.messages.setAttribute('role', 'log');
     view.body.replaceChildren(
-      el('div', { className: 'ww-dm-head' }, button('← Back', 'ghost', () => { showList(); render(); view.modal.el.focus(); }), view.dmName, view.dmStatus),
+      el('div', { className: 'ww-dm-head' }, button('← Back', 'ghost k-back', () => { showList(); render(); view.modal.el.focus(); }), view.dmName, view.dmStatus),
       view.messages, form,
       el('p', { className: 'muted small', textContent: 'Messages only arrive while you are both online.' }));
     commit();
@@ -350,14 +350,14 @@
   function showList() {
     view.dmWith = null;
     const code = el('code', { className: 'ww-code' });
-    const copy = button('Copy', 'ghost', () => {
+    const copy = button('Copy', 'ghost k-invite', () => {
       const fail = () => ctx.toast('Could not copy. Select the code and copy it by hand.');
       if (!navigator.clipboard) return fail();
       navigator.clipboard.writeText(myId).then(() => ctx.toast('Code copied.'), fail);
     });
     const input = el('input', { type: 'text', id: 'wf-code', maxLength: 12, autocomplete: 'off', placeholder: 'ABCD-EFGH' });
     input.setAttribute('autocapitalize', 'characters');
-    const form = el('form', { className: 'ww-inline' }, input, el('button', { type: 'submit', className: 'primary', textContent: 'Add' }));
+    const form = el('form', { className: 'ww-inline' }, input, el('button', { type: 'submit', className: 'primary k-addfriend', textContent: 'Add' }));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (input.value.trim()) addByCode(input.value, () => { input.value = ''; });

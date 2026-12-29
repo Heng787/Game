@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "play": "node play.js",
-    "test": "node test/rules.js && node test/roles.js && node test/simulate.js && node test/social.js && node test/cleanup.js && node test/characters.js"
+    "test": "node test/rules.js && node test/roles.js && node test/simulate.js && node test/social.js && node test/cleanup.js && node test/characters.js && node test/connection.js"
   },
   "engines": {
     "node": ">=18"

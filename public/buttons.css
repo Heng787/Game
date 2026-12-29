@@ -1,0 +1,101 @@
+/* One look per job (see buttons.js). --c is the job color. Fills are mostly theme surfaces with a
+   little of it, so var(--text) stays readable in every theme; solid fills are dark under white. */
+button.btn { --c: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: .45em; flex-wrap: nowrap;
+  min-height: 44px; max-width: 100%; overflow-wrap: break-word; color: var(--text); border: 1px solid color-mix(in srgb, var(--c) 75%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 20%, var(--card2)), color-mix(in srgb, var(--c) 9%, var(--bg2))); }
+button.btn[hidden] { display: none; }
+button.btn.has-ico::before { content: ""; flex: none; width: 1.15em; height: 1.15em; background: color-mix(in srgb, var(--c) 55%, var(--text));
+  -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+button.btn:hover:not(:disabled) { filter: brightness(1.18); }
+button.btn:active:not(:disabled) { filter: brightness(.9); }
+button.btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+button.btn:disabled { opacity: .55; border-style: dashed; filter: grayscale(.6); cursor: not-allowed; }
+button.btn.tiny, .ww-chat-panel button.btn.tiny, .stepper button.btn { min-height: 40px; }
+
+/* ---------- jobs ---------- */
+button.btn-start { --c: var(--gold); }
+button.btn-start:not(.slab) { border: 3px double var(--gold); background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #000)); color: #fff; font-family: var(--horror); font-weight: 700; text-shadow: 0 1px 3px #000; }
+button.btn-join { --c: #e0a458; border-radius: 8px 26px 26px 8px; }
+button.btn-ready { --c: #58c98a; border-radius: 99px; border-width: 2px; }
+button.btn-ok { --c: #58c98a; }
+button.btn-vote { --c: #e8b45a; border-radius: 4px; border-block-width: 4px; }
+button.btn-skip { --c: #9aa4b5; border-style: dashed; border-width: 2px; }
+button.btn-attack { --c: #ff4d55; border-radius: 4px 18px; border-width: 2px;
+  background: linear-gradient(115deg, transparent 80%, #ff4d5566 80% 83%, transparent 83% 87%, #ff4d5566 87% 90%, transparent 90% 94%, #ff4d5566 94% 97%, transparent 97%), linear-gradient(180deg, #6e1620, #3d0b11); color: #fff; }
+button.btn-protect { --c: #5aa9ff; border-radius: 8px 8px 26px 26px; border-width: 2px; box-shadow: inset 0 3px 0 #5aa9ff; }
+button.btn-magic { --c: #b37cff; border-radius: 22px; box-shadow: inset 0 0 14px #9a5cff99, 0 0 0 1px #9a5cff66; }
+button.btn-love { --c: #ff7eb6; border-radius: 99px; box-shadow: inset 0 0 0 2px #ff7eb655; }
+button.btn-chat, button.btn-send { --c: #4fc3c9; border-radius: 16px 16px 16px 3px; }
+button.btn-send { border-radius: 16px 16px 3px 16px; }
+button.btn-voice { --c: #7fd36b; border-radius: 99px; border-inline-width: 4px; }
+button.btn-friends, button.btn-addfriend { --c: #f0914a; border-bottom-width: 3px; }
+button.btn-invite { --c: #e8c46a; border: 2px dotted var(--c); }
+button.btn-link { --c: #7ab8ff; text-decoration: underline; text-underline-offset: 3px; }
+button.btn-village { --c: #6fbf5f; border-radius: 22px 22px 6px 6px; }
+button.btn-character { --c: #d58bd0; border-radius: 6px 18px 6px 18px; }
+button.btn-settings, button.btn-quality, button.btn-menu { --c: #a9b4c4; border-radius: 5px; }
+button.btn-danger { --c: #ff6b7a; border-width: 2px; border-radius: 4px; background: #3f1622; color: #ffd5da; }
+button.btn-leave { --c: #ff8a80; border-left-width: 5px; border-radius: 4px 12px 12px 4px; }
+button.btn-back { --c: var(--muted); background: color-mix(in srgb, var(--bg) 82%, transparent); border-color: var(--line); box-shadow: none; }
+button.btn-random, button.btn-undo, button.btn-view, button.btn-sound { --c: #8fb6d9; }
+button.btn-stuck, button.btn-time { --c: #e8b45a; }
+button.btn-jump, button.btn-wave, button.btn-sit { --c: #6fbf5f; }
+
+/* the next thing to do: its job color as a solid dark fill and a light ring */
+button.btn.primary:not(.btn-start, .btn-attack) { background: color-mix(in srgb, var(--c) 34%, #100809); color: #fff; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 70%, #fff), 0 4px 0 rgb(0 0 0 / .55); }
+button.btn.primary:disabled { box-shadow: none; }
+
+/* ---------- small controls ---------- */
+.stepper button.btn-step, .rtile .stepper button.btn-step { --c: var(--gold); border-radius: 50%; border-width: 2px; font-size: 1.2rem; }
+button.btn-step, button.btn-close { min-width: 44px; }
+button.btn-close { border-radius: 50%; padding: 0; }
+button.btn-info, .rtile button.btn-info.rinfo { min-height: 44px; border: 0; background: none; box-shadow: none; color: var(--muted); }
+.rtile button.btn-info[aria-expanded="true"] { color: var(--gold); text-decoration: underline; }
+button.btn-letter { border-radius: 3px; font-family: var(--horror); border-bottom-width: 3px; }
+button.btn-toggle { --c: var(--muted); border-radius: 99px; min-width: 76px; }
+button.btn-toggle::before { content: ""; width: 28px; height: 16px; border-radius: 99px; border: 1px solid currentColor;
+  background: radial-gradient(circle at 8px 50%, currentColor 0 5px, transparent 6px); }
+button.btn-toggle.on { --c: #58c98a; }
+button.btn-toggle.on::before { background: radial-gradient(circle at 18px 50%, currentColor 0 5px, transparent 6px); }
+.cc-root button.btn-tab { border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; background: transparent; color: var(--muted); }
+.cc-root button.btn-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--gold); background: var(--card2); text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------- picking: role tiles, players, creator choices ---------- */
+button.btn.target { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; position: relative; padding-right: 30px; --c: var(--muted); border-left-width: 5px; }
+button.btn.target.for-attack { --c: #ff4d55; }
+button.btn.target.for-protect { --c: #5aa9ff; }
+button.btn.target.for-magic { --c: #b37cff; }
+button.btn.target.for-love { --c: #ff7eb6; }
+button.btn.target.for-vote { --c: #e8b45a; }
+button.btn.target.selected { border: 3px solid var(--gold); border-left-width: 5px; background: color-mix(in srgb, var(--c) 30%, #100809); color: #fff; }
+button.btn.target.selected .tinfo { color: #fff; }
+button.btn.target.wolfpick { box-shadow: inset 0 0 0 2px var(--wolf); }
+button.btn.target.selected::after, button.btn.rpick[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 3px; right: 7px; font-weight: 900; color: var(--gold); }
+.rtile button.btn.rpick { display: grid; position: relative; border: 0; background: none; box-shadow: none; text-align: left; justify-content: stretch; }
+.rtile button.btn.rpick[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.cc-root button.btn.cc-pill[aria-checked="true"] { border: 2px solid var(--gold); background: color-mix(in srgb, var(--accent) 62%, #000); color: #fff; }
+.cc-root button.btn.cc-pill[aria-checked="true"]::before { content: "✓"; }
+.cc-root button.btn.cc-swatch { min-height: 40px; border: 2px solid var(--line); filter: none; }
+.cc-root button.btn.cc-swatch[aria-checked="true"] { border-color: var(--text); }
+.cc-root button.btn[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); text-decoration: underline; }
+
+/* ---------- menu slabs keep the slab shape, with their job's icon and accent ---------- */
+button.btn.slab { justify-content: flex-start; gap: .6em; border-radius: 6px; border-width: 1px 1px 1px 7px; border-style: solid; border-color: color-mix(in srgb, var(--line) 80%, #000); border-left-color: var(--c); text-decoration: none; }
+button.btn.slab.lead { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #000)); color: #fff; }
+button.btn.slab.lead::before { background: #fff; }
+button.btn.slab .count { margin-left: auto; }
+
+/* ---------- places with their own layout ---------- */
+#hud button.btn { background: color-mix(in srgb, var(--c) 14%, var(--bg)); }
+button.btn.ww-chat-fab { border-radius: 999px 999px 999px 6px; }
+.wl-ui button.btn.wl-btn { flex-direction: column; justify-content: center; gap: 2px; border-radius: 50%; border: 2px solid rgb(235 225 200 / .55); background: rgb(20 18 14 / .72); color: #ebe1c8; }
+.wl-ui button.btn.wl-btn[hidden] { display: none; }
+.ww-chat-quick button.btn { flex: 0 0 auto; white-space: nowrap; }
+
+@media (max-width: 420px) {
+  .footer button.btn, .row > button.btn { padding-inline: 8px; gap: .3em; }
+  .cc-root button.btn.cc-action { flex-direction: column; gap: 2px; padding-inline: 4px; }
+  .cc-root button.btn.cc-save { flex-direction: row; gap: .45em; }
+  .footer button.btn { flex: 1 1 0; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) { button.btn { transition: none; } }

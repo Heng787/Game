@@ -48,6 +48,19 @@
   }
   function routeAll() { peers.forEach(route); }
 
+  /** Send thinner sound on a slow connection. */
+  const BITRATE = { good: 32000, slow: 20000, bad: 12000 };
+  function thin(p) {
+    if (!p.sender || !p.sender.setParameters) return;
+    try {
+      const params = p.sender.getParameters();
+      const max = BITRATE[(window.WWLink && window.WWLink.quality()) || 'good'];
+      if (!params.encodings || !params.encodings.length || params.encodings.every((e) => e.maxBitrate === max)) return;
+      params.encodings.forEach((e) => { e.maxBitrate = max; });
+      p.sender.setParameters(params).catch(() => {});
+    } catch (e) { /* this browser cannot: keep its own rate */ }
+  }
+
   function meter(stream) {
     if (!ac) return null;
     try {
@@ -140,7 +153,7 @@
     };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { p.tries = 0; clearTimeout(p.watch); clearTimeout(p.retryTimer); p.retryTimer = null; }
+      if (s === 'connected') { p.tries = 0; clearTimeout(p.watch); clearTimeout(p.retryTimer); p.retryTimer = null; thin(p); }
       else if (s === 'failed') retry(p);
       else if (s === 'disconnected') {
         clearTimeout(p.watch);
@@ -325,6 +338,7 @@
         changed();
       });
       if (window.WWSettings) window.WWSettings.onChange(onSettings);
+      if (window.WWLink) window.WWLink.onQuality(() => peers.forEach(thin));
     },
     onState(s) {
       if (!s || (state && state.code !== s.code)) {

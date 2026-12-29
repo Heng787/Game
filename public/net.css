@@ -1,0 +1,40 @@
+/* Connection: the lost-connection bar, seat requests and speed in ms. */
+.net-banner {
+  position: fixed; z-index: 60; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: calc(6px + env(safe-area-inset-top)) 14px 6px; font-size: .92rem;
+  background: linear-gradient(180deg, #3a0f17, var(--bg2)); border-bottom: 1px solid var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / .6);
+  animation: net-in .2s ease-out;
+}
+.net-banner[hidden], .net-chip[hidden] { display: none; }
+.net-banner .net-secs { min-width: 3ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+.net-banner .btn { width: auto; flex: none; min-height: 40px; margin: 0; padding: 4px 14px; white-space: nowrap; }
+.net-banner.back { background: linear-gradient(180deg, #123a30, var(--bg2)); border-color: var(--good); }
+.net-banner.back .btn, .net-banner.back .net-secs { display: none; }
+@keyframes net-in { from { transform: translateY(-100%); } }
+
+.net-wait { text-align: center; }
+.net-dots { display: flex; justify-content: center; gap: 8px; padding: 6px 0; }
+.net-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent2); animation: net-dot 1.2s infinite ease-in-out; }
+.net-dots i:nth-child(2) { animation-delay: .2s; }
+.net-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes net-dot { 0%, 70%, 100% { opacity: .25; } 35% { opacity: 1; } }
+
+.ms { display: inline-flex; align-items: center; gap: 4px; font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.ms-good { color: var(--good); }
+.ms-fair { color: var(--gold); }
+.ms-poor { color: var(--wolf); }
+.ms-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.ms-bars b { width: 3px; height: 4px; border-radius: 1px; background: currentColor; }
+.ms-bars b:nth-child(2) { height: 7px; }
+.ms-bars b:nth-child(3) { height: 11px; }
+.ms-none .ms-bars b, .ms-poor .ms-bars b:nth-child(n+2), .ms-fair .ms-bars b:nth-child(3) { opacity: .25; }
+
+/* Own speed: above the village, below the chat and every window. Taps go through it. */
+.net-chip {
+  position: fixed; z-index: 39; left: calc(6px + env(safe-area-inset-left)); bottom: calc(4px + env(safe-area-inset-bottom));
+  padding: 2px 7px; border-radius: 999px; font-size: .68rem; background: rgb(8 5 6 / .72); pointer-events: none;
+}
+body:not(.staged):has(#stage-toggle:not([hidden])) .net-chip { bottom: calc(58px + env(safe-area-inset-bottom)); }
+
+@media (prefers-reduced-motion: reduce) { .net-banner, .net-dots i { animation: none; } }
+.menu-card > [data-action="returnGame"] { margin-bottom: 14px; }

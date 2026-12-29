@@ -5,7 +5,10 @@ import { createLantern } from '../avatar/lantern.js';
 import { swims } from './collide.js';
 import { swingStep } from './seats.js';
 
-const SEND_EVERY = 0.08, DELAY = 0.16; // seconds; others are drawn slightly in the past so they move smoothly
+const SEND_EVERY = { good: 0.08, slow: 0.2, bad: 0.4 }; // seconds, by own connection
+// Others are drawn slightly in the past so they move smoothly: longer when their news arrives rarely or unevenly.
+const MIN_DELAY = 0.16, MAX_DELAY = 0.9;
+const same = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z && a.turn === b.turn && a.speed === b.speed && a.flags === b.flags && a.seat === b.seat;
 
 function nameTag(name) {
   const c = document.createElement('canvas'), g = c.getContext('2d');
@@ -28,7 +31,8 @@ export function createOthers({ scene, camera, net, player, seats, quality }) {
   const people = new Map(); // id -> person
   const nothing = { update() {}, people, dispose() {} };
   if (!net) return nothing;
-  let nextSend = 0, clock = 0;
+  let nextSend = 0, clock = 0, sent = '', sentAt = -9;
+  const linkQuality = () => window.parent.WWLink?.quality() || 'good';
 
   const onWalkers = (list) => {
     const s = net.getState();
@@ -41,12 +45,26 @@ export function createOthers({ scene, camera, net, player, seats, quality }) {
       if (seat && seat === player.seat && s.meId > id) player.getUp(); // both sat down at once: the higher id gives way
       seen.add(id);
       let p = people.get(id);
-      if (!p) people.set(id, p = { id, path: [], avatar: null, x, y, z, turn, speed: 0, look: null, sit: 0, still: 0 });
-      p.path.push({ at: clock, x, y, z, turn, speed, flags, seat });
-      if (p.path.length > 12) p.path.shift();
+      if (!p) people.set(id, p = { id, path: [], avatar: null, x, y, z, turn, speed: 0, look: null, sit: 0, still: 0, gap: 0.08, jitter: 0.02, delay: MIN_DELAY });
+      arrive(p, { at: clock, x, y, z, turn, speed, flags, seat });
     }
     for (const [id, p] of people) if (!seen.has(id)) remove(id, p);
   };
+  /** Add a step to someone's path, and learn how regularly their steps come in. */
+  function arrive(p, step) {
+    const last = p.path.at(-1);
+    if (last) {
+      if (same(last, step)) return;
+      const wait = step.at - last.at;
+      if (last.speed < 0.05 && wait > p.gap * 1.6) p.path.push({ ...last, at: step.at - p.gap }); // they stood still until now
+      else if (wait < 1.5) {
+        p.jitter += (Math.abs(wait - p.gap) - p.jitter) * 0.12;
+        p.gap += (wait - p.gap) * 0.12;
+      }
+    }
+    p.path.push(step);
+    if (p.path.length > 30) p.path.shift();
+  }
   const onLooks = (some) => {
     if (some[net.getState()?.meId]) player.setLook(net.myLook());
     for (const id of Object.keys(some)) { const p = people.get(id); if (p) p.stale = true; }
@@ -75,7 +93,9 @@ export function createOthers({ scene, camera, net, player, seats, quality }) {
   const spot = new THREE.Vector3();
 
   function move(p, dt, t) {
-    const path = p.path, when = clock - DELAY;
+    const want = Math.min(MAX_DELAY, Math.max(MIN_DELAY, p.gap * 1.1 + p.jitter * 2.5 + 0.03));
+    p.delay += Math.max(-0.1 * dt, Math.min(0.3 * dt, want - p.delay)); // slowly, so nobody jumps
+    const path = p.path, when = clock - p.delay;
     while (path.length > 2 && path[1].at <= when) path.shift();
     const a = path[0], b = path[1] || a;
     const k = Math.hypot(b.x - a.x, b.z - a.z) > 8 ? 1 : b.at > a.at ? Math.min(1, Math.max(0, (when - a.at) / (b.at - a.at))) : 1;
@@ -123,10 +143,14 @@ export function createOthers({ scene, camera, net, player, seats, quality }) {
     people,
     update(dt, t) {
       clock += dt;
-      if (net.inRoom() && clock >= nextSend) {
-        nextSend = clock + SEND_EVERY;
-        const p = player.position;
-        net.socket.volatile.emit('walk', [p.x, p.y, p.z, player.facing, player.speed, player.flags, player.seat]);
+      if (net.inRoom() && net.socket.connected && clock >= nextSend) {
+        const p = player.position, at = [p.x, p.y, p.z, player.facing, player.speed, player.flags, player.seat];
+        const key = at.map((n) => Math.round(n * 100)).join();
+        if (key !== sent || clock - sentAt >= 1) { // standing still: only a sign of life each second
+          sent = key; sentAt = clock;
+          nextSend = clock + SEND_EVERY[linkQuality()];
+          net.socket.volatile.emit('walk', at); // volatile: old positions are never sent later
+        }
       }
       let built = false; // at most one new person a frame, so arrivals do not stutter
       for (const p of people.values()) {

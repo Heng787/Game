@@ -226,8 +226,8 @@ export function openCreator({ look, onSave, onClose } = {}) {
   arrows(tabList, tabs, showTab);
 
   // ---------------------------------------------------------- actions
-  const randomButton = button('cc-action', 'Randomize', () => apply(WW.random()));
-  const undoButton = button('cc-action', 'Undo', () => {
+  const randomButton = button('cc-action k-random', 'Randomize', () => apply(WW.random()));
+  const undoButton = button('cc-action k-undo', 'Undo', () => {
     if (!history.length) return;
     now = history.pop();
     gesture = null;
@@ -235,8 +235,8 @@ export function openCreator({ look, onSave, onClose } = {}) {
     sync();
     if (!history.length) randomButton.focus(); // a disabled button would drop the focus
   });
-  const cancelButton = button('cc-action', 'Cancel', () => requestClose());
-  const saveButton = button('cc-action cc-save primary', 'Save character', () => {
+  const cancelButton = button('cc-action k-back', 'Cancel', () => requestClose());
+  const saveButton = button('cc-action cc-save primary k-ok', 'Save character', () => {
     try {
       onSave?.({ ...now });
     } catch (err) {
@@ -265,8 +265,8 @@ export function openCreator({ look, onSave, onClose } = {}) {
     box.setAttribute('role', 'alertdialog');
     box.setAttribute('aria-label', 'Leave without saving?');
     const row = el('div', 'cc-ask-row');
-    const stay = button('cc-action', 'Keep editing', keepEditing);
-    row.append(stay, button('cc-action danger', 'Leave without saving', () => close()));
+    const stay = button('cc-action k-back', 'Keep editing', keepEditing);
+    row.append(stay, button('cc-action danger k-danger', 'Leave without saving', () => close()));
     box.append(el('p', 'cc-ask-text', 'Leave without saving?'), row);
     ask.append(box);
     main.inert = true;
@@ -407,7 +407,7 @@ function createPreview(stage, views, message, changed, startLook) {
   }
   viewButtons.full = button('cc-view', 'Whole body', () => { zoom = 1; view('full'); });
   viewButtons.face = button('cc-view', 'Face close-up', () => { zoom = 1; view('face'); });
-  const walk = button('cc-view', 'Walk', () => {
+  const walk = button('cc-view k-village', 'Walk', () => {
     walking = !walking;
     walk.setAttribute('aria-pressed', String(walking));
   });

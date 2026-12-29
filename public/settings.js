@@ -214,7 +214,7 @@
     };
 
     const voice = dropdown('Narrator voice', 'narratorVoice', 'Storyteller (automatic)', []);
-    const test = el('button', { type: 'button', className: 'ghost', textContent: 'Test narrator', disabled: !synth });
+    const test = el('button', { type: 'button', className: 'ghost k-sound', textContent: 'Test narrator', disabled: !synth });
     if (synth) {
       const fillVoices = () => voice.fill(synth.getVoices().map((v) => [v.voiceURI, `${v.name} (${v.lang})`]));
       fillVoices();
@@ -252,7 +252,7 @@
 
     const accent = el('input', { type: 'color' });
     accent.addEventListener('input', () => set({ accent: accent.value }));
-    const useTheme = el('button', { type: 'button', className: 'ghost', textContent: 'Use theme color' });
+    const useTheme = el('button', { type: 'button', className: 'ghost k-undo', textContent: 'Use theme color' });
     useTheme.addEventListener('click', () => set({ accent: '' }));
     syncs.push(() => {
       accent.value = settings.accent || THEMES[settings.theme].c[7];
@@ -267,7 +267,7 @@
       gfx.append(el('label', {}, radio, el('span', { textContent: text })));
     });
 
-    const reset = el('button', { type: 'button', className: 'danger', textContent: 'Reset to defaults' });
+    const reset = el('button', { type: 'button', className: 'danger k-danger', textContent: 'Reset to defaults' });
     reset.addEventListener('click', () => set({ ...DEFAULTS }));
 
     const body = el('div', { className: 'ww-settings' },

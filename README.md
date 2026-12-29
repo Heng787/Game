@@ -6,6 +6,8 @@ The website is the Moderator: it hands out secret roles, runs the night and day 
 - One device per player (phone or PC). No accounts, no app install.
 - Share a 4-letter room code or an invite link.
 - If someone refreshes or their phone locks, they rejoin in the same seat automatically.
+- **Lost connection**: the game brings you back by itself, or press **Return to your game** on the menu. On another phone or a new link, type the room code and your old name, and the host taps **Let in**.
+- **Connection speed**: everyone's ms is shown next to their name. Slow players automatically get a lighter version of the village and voice.
 - A storyteller voice on each device tells how every player died, with the real cause but never the killer.
 - Built-in text chat, quick chat and voice chat (or keep using Discord). At night the living are silenced, and the dead only reach the dead.
 - Friends without accounts: share your friend code, then message or invite each other while both are online. The list is saved in your browser.
@@ -181,6 +183,9 @@ public/scene.js    3D forest background (three.js)
 public/village.html, public/world/   Walkable 3D village
 public/chat.js, voice.js, friends.js, settings.js, ui.js   Chat, voice, friends, settings, pop-ups
 test/social.js     Checks chat, voice and friends secrecy
+public/net.js      Reconnecting, getting a seat back, speed in ms
+public/buttons.js, buttons.css   One look and icon for each kind of button
+test/connection.js Checks drops, lost seats and slow players
 test/cleanup.js    Checks abandoned rooms are deleted
 test/characters.js Checks everyone sees each other's character and position
 test/simulate.js   Bot test that plays full games and checks for info leaks
