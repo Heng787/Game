@@ -1,0 +1,76 @@
+/* Character creator overlay. Colours come from the site's variables, which players can change. */
+.cc-root{position:fixed;top:0;left:0;right:0;bottom:0;z-index:45;overflow:hidden;color:var(--text);background:var(--bg)}
+.cc-root:focus{outline:none}
+.cc-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,460px);grid-template-rows:minmax(0,1fr);height:100%}
+
+.cc-stage{position:relative;min-width:0;min-height:0;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 42%,var(--card2),var(--bg2) 45%,var(--bg) 80%)}
+.cc-canvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.cc-canvas:active{cursor:grabbing}
+.cc-message{position:absolute;left:12px;right:12px;top:40%;margin:0;text-align:center;color:var(--muted);pointer-events:none}
+.cc-message:empty{display:none}
+.cc-views{position:absolute;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:8px;pointer-events:none}
+.cc-views[hidden]{display:none}
+.cc-root .cc-view{pointer-events:auto;min-height:40px;padding:8px 12px;font-size:.85rem;border-radius:999px;
+  background:color-mix(in srgb,var(--bg) 75%,transparent)}
+.cc-root .cc-view[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+
+.cc-side{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--line);
+  background:linear-gradient(180deg,var(--card),var(--bg2));box-shadow:-12px 0 30px rgb(0 0 0 / .5)}
+.cc-title{margin:0;padding:14px 16px 6px;font-family:var(--horror);font-size:1.5rem;letter-spacing:.06em;
+  text-shadow:0 0 14px color-mix(in srgb,var(--accent) 75%,transparent)}
+.cc-tabs{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.cc-root .cc-tab{flex:1;min-width:0;min-height:40px;padding:6px 4px;font-family:var(--horror);font-size:.95rem;box-shadow:none;background:transparent;border-color:transparent;color:var(--muted)}
+.cc-root .cc-tab[aria-selected=true]{color:var(--text);background:var(--card2);border-color:var(--gold)}
+.cc-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:4px 14px 16px}
+.cc-panel[hidden]{display:none}
+
+.cc-field{margin-top:14px;min-width:0}
+.cc-label{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-family:var(--horror);font-size:1.05rem;color:var(--gold)}
+.cc-value{font-family:system-ui,sans-serif;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.cc-pills,.cc-swatches{display:flex;flex-wrap:wrap;gap:8px}
+.cc-root .cc-pill{min-height:40px;min-width:40px;padding:8px 14px;font-size:.9rem;border-radius:999px}
+.cc-root .cc-pill[aria-checked=true]{border-color:var(--gold);background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 62%,#000))}
+.cc-root .cc-swatch{width:40px;height:40px;padding:0;border-radius:50%;border:2px solid var(--line)}
+.cc-root .cc-swatch[aria-checked=true]{border-color:var(--text);box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--gold)}
+.cc-any{display:inline-flex;align-items:center;gap:10px;min-height:42px;margin-top:8px;font-size:.9rem;color:var(--muted);cursor:pointer}
+.cc-colour{width:64px;height:42px;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.cc-colour::-webkit-color-swatch-wrapper{padding:0}
+.cc-colour::-webkit-color-swatch{border:0;border-radius:6px}
+
+.cc-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:40px;margin:0;padding:0;background:transparent;border:0;cursor:pointer}
+.cc-range::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--line);box-shadow:inset 0 1px 3px rgb(0 0 0 / .7)}
+.cc-range::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;border:2px solid var(--text);background:var(--accent)}
+.cc-range::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}
+.cc-range::-moz-range-thumb{width:22px;height:22px;border-radius:50%;border:2px solid var(--text);background:var(--accent)}
+
+.cc-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--line);background:var(--bg2)}
+.cc-root .cc-action{min-height:42px;padding:8px 10px;font-size:.95rem}
+.cc-root .cc-save{grid-column:1/-1;font-family:var(--horror);font-size:1.1rem}
+
+.cc-root button:focus-visible,.cc-root input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.cc-root .cc-canvas:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.cc-root .cc-swatch[aria-checked=true]:focus-visible{outline-offset:6px}
+
+.cc-ask{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgb(0 0 0 / .72)}
+.cc-ask-box{width:min(380px,100%);padding:18px;text-align:center;border:1px solid var(--line);border-radius:var(--radius);
+  background:linear-gradient(165deg,var(--card2),var(--card));box-shadow:0 18px 50px rgb(0 0 0 / .7)}
+.cc-ask-text{margin:0 0 16px;font-family:var(--horror);font-size:1.25rem}
+.cc-ask-row{display:flex;flex-wrap:wrap;gap:8px}
+.cc-ask-row>button{flex:1}
+
+/* Phones held upright: preview on top, controls scroll below, Save stays in view. */
+@media (max-width:599px),(max-width:860px) and (orientation:portrait){
+  .cc-main{grid-template-columns:minmax(0,1fr);grid-template-rows:42% minmax(0,1fr)}
+  .cc-side{border-left:0;border-top:1px solid var(--line);box-shadow:none}
+  .cc-title{display:none}
+}
+/* Phones held sideways: less room for height, so the buttons share one row. */
+@media (max-height:520px){
+  .cc-title{display:none}
+  .cc-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px}
+  .cc-root .cc-action{padding:6px 4px;font-size:.82rem}
+  .cc-root .cc-save{grid-column:auto;font-size:.9rem}
+}
+@media (prefers-reduced-motion:reduce){.cc-root button{transition:none}}

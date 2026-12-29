@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#080506">
+  <title>The Village · Werewolf Online</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐺</text></svg>">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="world/world.css">
+</head>
+<body class="world">
+  <script>if (new URLSearchParams(location.search).has('stage')) document.body.classList.add('stage');</script>
+  <canvas id="view" aria-label="3D village. Walk with W A S D and look with the mouse."></canvas>
+  <div id="place" role="status" aria-live="polite"></div>
+  <div id="hud">
+    <button data-do="menu" aria-label="Pause">Menu</button>
+    <button data-do="stuck" title="Go back to the middle of the village">Stuck?</button>
+    <button data-do="time"><span class="wide">Time: </span><span data-time></span></button>
+  </div>
+  <div id="panel">
+    <div class="wl-card">
+      <h1 class="title">The Village</h1>
+      <p id="status" class="muted" role="status">Raising the mountains…</p>
+      <div class="progress"><div id="bar" style="width:4%"></div></div>
+      <div id="ready" hidden>
+        <div class="slabs">
+        <button class="slab lead" data-do="play"><span>Enter the village</span></button>
+        <button class="slab" data-do="stuck"><span>I'm stuck: go to the square</span></button>
+        <button class="slab" data-do="quality"><span>Detail: <span data-quality></span></span></button>
+        <button class="slab" data-do="full" hidden><span>Full screen: <span data-full>Off</span></span></button>
+        <button class="slab" data-do="leave"><span>Back to main menu</span></button>
+        </div>
+        <div class="extras">
+        <div class="volumes">
+          <label>Village sounds <input type="range" min="0" max="1" step="0.05" data-volume="sfxVolume"><output></output></label>
+          <label>Friends' voices <input type="range" min="0" max="1" step="0.05" data-volume="voiceVolume"><output></output></label>
+        </div>
+        <dl class="keys">
+          <div><dt>W A S D</dt><dd>Walk</dd></div><div><dt>Mouse</dt><dd>Look</dd></div>
+          <div><dt>Shift</dt><dd>Run</dd></div><div><dt>Space</dt><dd>Jump, leave water</dd></div>
+          <div><dt>V</dt><dd>Change view</dd></div><div><dt>T</dt><dd>Time of day</dd></div>
+          <div><dt>E</dt><dd>Sit, swing, get up</dd></div><div><dt>W / S</dt><dd>Swing higher</dd></div>
+          <div><dt>G</dt><dd>Wave</dd></div><div><dt>M</dt><dd>Chat</dd></div>
+          <div><dt>Hold Left Alt</dt><dd>Free mouse</dd></div><div><dt>Y / N</dt><dd>Answer invite</dd></div>
+          <div><dt>Esc</dt><dd>Pause</dd></div>
+        </dl>
+        <p class="touch-help muted">Left thumb walks, right thumb looks around. Push the stick far to run. Walk into deep water to swim, and press Jump at the dock to climb out. Near a chair or swing, press Sit or Swing. On a swing, push the stick up and down to go higher.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="settings.js"></script>
+  <script src="avatar/look.js"></script>
+  <script type="module" src="world/main.js"></script>
+</body>
+</html>

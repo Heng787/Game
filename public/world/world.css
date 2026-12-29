@@ -1,0 +1,60 @@
+/* Village walk: full-screen view, pause panel and small on-screen controls. */
+body.world { overflow: hidden; overscroll-behavior: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); display: flex; gap: 8px; z-index: 5; }
+#hud button { min-height: 40px; padding: 8px 14px; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+#place {
+  position: fixed; top: 16%; left: 0; right: 0; text-align: center; z-index: 4; pointer-events: none;
+  font: 700 clamp(1.6rem, 5vw, 2.6rem) var(--horror); color: #f6e9e4; text-shadow: 0 2px 14px #000, 0 0 4px #000;
+  opacity: 0; transition: opacity .9s;
+}
+#place.show { opacity: 1; }
+#panel { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; overflow: auto; background: rgb(5 3 4 / .62); }
+#panel[hidden] { display: none; }
+#panel.loading { background: var(--bg); }
+.wl-card { width: min(100%, 400px); }
+.wl-card .title { font-family: var(--horror); font-size: clamp(2.6rem, 11vw, 3.8rem); line-height: 1; margin: 0 0 12px; color: #f6e9e4; text-shadow: 0 3px 0 #5b2a2b, 0 10px 16px #000, 0 0 40px color-mix(in srgb, var(--accent) 80%, transparent); }
+.wl-card #status { text-align: center; }
+.wl-card .slab { margin-top: 14px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; margin: 28px 0 0; font-size: .92rem; }
+.keys div { display: flex; justify-content: space-between; gap: 10px; }
+.keys dt { font-weight: 700; color: var(--gold); }
+.keys dd { margin: 0; color: var(--text); }
+.touch-help { display: none; text-align: center; margin-top: 24px; }
+@media (pointer: coarse) { .keys { display: none; } .touch-help { display: block; } }
+.volumes { margin-top: 22px; padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: color-mix(in srgb, var(--bg) 62%, transparent); }
+.volumes label { display: grid; grid-template-columns: 8.2em 1fr 3em; align-items: center; gap: 10px; min-height: 42px; font-size: .95rem; }
+.volumes input { width: 100%; height: 40px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.volumes input:focus-visible { outline: 2px solid var(--gold); outline-offset: -6px; border-radius: 8px; }
+.volumes output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.volumes + .keys { margin-top: 20px; }
+
+/* phones */
+body.world { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.world button { touch-action: manipulation; }
+#hud button { min-height: 44px; }
+.wl-card .slab[hidden] { display: none; }
+@media (max-width: 480px) { #hud .wide { display: none; } }
+@media (max-height: 520px) and (min-width: 560px) {
+  #panel { place-items: start center; padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); }
+  .wl-card { width: min(100%, 760px); }
+  .wl-card .title { font-size: 2rem; margin-bottom: 4px; text-align: center; }
+  .wl-card #status { margin: 0 0 6px; }
+  #ready:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; }
+  .wl-card .slab { margin-top: 0; margin-bottom: 10px; padding: 9px 16px; font-size: 1.1rem; min-height: 44px; }
+  .volumes { margin-top: 0; }
+  .touch-help { margin-top: 10px; font-size: .88rem; }
+}
+
+/* The circle behind the game screens (?stage): only the view and the names. */
+.stage :is(#hud, #panel, #place) { display: none; }
+#labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.who { position: absolute; top: 0; left: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: clamp(.68rem, 1.9vw, .9rem); line-height: 1.2; will-change: transform; }
+.who[hidden], .who [hidden] { display: none; }
+.who span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 7px; border-radius: 7px; background: rgb(8 5 6 / .62); color: #f3e6e2; font-weight: 600; }
+.who.me span { color: var(--gold); }
+.who.dead span { opacity: .65; text-decoration: line-through; }
+.who b { min-width: 1.7em; padding: 1px 6px; border-radius: 99px; background: #9b1426; color: #fff; font-size: 1.15em; text-align: center; box-shadow: 0 2px 8px #000; }
+.who i { padding: 1px 6px; border-radius: 7px; background: #39424f; color: #e6ecf7; font-style: normal; font-size: .85em; }
+.stage::after { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2.5s; background: radial-gradient(ellipse 75% 62% at 50% 52%, rgb(2 3 8 / .3), rgb(2 3 8 / .88)); }
+.stage.asleep::after { opacity: 1; }

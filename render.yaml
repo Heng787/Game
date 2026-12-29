@@ -1,0 +1,10 @@
+# Tells render.com how to run the game (free plan).
+services:
+  - type: web
+    name: werewolf-online
+    runtime: node
+    plan: free
+    region: singapore # others: oregon, ohio, virginia, frankfurt. Pick the one nearest the players.
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health

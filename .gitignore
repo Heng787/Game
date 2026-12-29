@@ -1,0 +1,8 @@
+node_modules/
+npm-debug.log*
+.env
+my-game/
+.swarm/
+.claude/
+skills-lock.json
+upload/

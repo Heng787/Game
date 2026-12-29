@@ -1,0 +1,42 @@
+/* The 3D village circle behind the game screens. */
+#stage-box { --stage-side: min(420px, 50%); position: fixed; inset: 0 var(--stage-side) 0 0; z-index: 0; touch-action: none; cursor: grab; opacity: 0; transition: opacity .8s; }
+#stage-box.ready { opacity: 1; }
+#stage-box:active { cursor: grabbing; }
+#stage-box[hidden], #stage-toggle[hidden] { display: none; }
+#stage { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+#stage-toggle {
+  position: fixed; z-index: 30; width: auto; margin: 0; min-height: 40px; padding: 6px 14px; font-size: .85rem;
+  left: calc(12px + env(safe-area-inset-left)); bottom: calc(14px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+body.staged #stage-toggle { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
+
+html:has(body.staged) { overflow: hidden; }
+body.staged { overflow: hidden; padding: 0; }
+body.staged #app {
+  position: fixed; z-index: 1; top: 0; right: 0; bottom: 0; width: min(420px, 50%); max-width: none; margin: 0;
+  overflow-y: auto; overscroll-behavior: contain; padding: 0 calc(14px + env(safe-area-inset-right)) calc(84px + env(safe-area-inset-bottom)) 14px;
+  background: color-mix(in srgb, var(--bg) 84%, transparent); border-left: 1px solid var(--line);
+}
+body.staged .topbar {
+  position: sticky; top: 0; z-index: 5; margin: 0 -14px 12px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent); border-bottom: 1px solid var(--line);
+}
+/* Room for both: the chat opens over the village, beside the panels. */
+@media (min-width: 900px) and (min-height: 521px) {
+  body.staged :is(.ww-chat-fab, .ww-chat-panel) { right: calc(min(420px, 50%) + 12px); }
+}
+/* Phones held sideways: half and half. */
+@media (max-height: 520px) and (min-width: 541px) {
+  #stage-box { --stage-side: 50%; }
+  body.staged #app { width: 50%; }
+  body.staged .topbar { padding-top: 6px; padding-bottom: 6px; margin-bottom: 8px; }
+}
+/* Phones held upright: the village on top, the panels scroll below. */
+@media (max-width: 540px), (orientation: portrait) and (max-width: 820px) {
+  #stage-box { inset: 0 0 auto; height: 34%; }
+  body.staged #app { top: 34%; left: 0; width: auto; padding-left: 14px; padding-right: 14px; border-left: 0; border-top: 1px solid var(--line); }
+  body.staged .topbar { padding-top: 10px; }
+  body.staged #stage-toggle { padding: 4px 11px; font-size: .78rem; }
+}
+@media (prefers-reduced-motion: reduce) { #stage-box { transition: none; } }
