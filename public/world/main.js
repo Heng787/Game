@@ -1,6 +1,6 @@
 // Walkable village: loads every part of the map, then runs the walk.
 import * as THREE from '/vendor/three/three.module.js';
-import { heightAt, FALLS, LAKE, BRIDGE, LOTS } from './layout.js';
+import { heightAt, FALLS, LAKE, BRIDGE, LOTS, CASTLE, WINDMILL, SWAMP, LOOKOUT } from './layout.js';
 import { createSky, TIMES } from './sky.js';
 import { createAmbience } from './ambience.js';
 
@@ -50,11 +50,12 @@ async function boot() {
     ['Building the village…', './village.js'],
     ['Growing the forest…', './nature.js'],
     ['Hanging the swings…', './seats.js'],
+    ['Building the old castle…', './places.js'],
   ];
   for (let i = 0; i < steps.length; i++) {
     const [label, file] = steps[i];
     $('#status').textContent = label;
-    $('#bar').style.width = `${10 + i * 21}%`;
+    $('#bar').style.width = `${10 + i * 17}%`;
     await paint();
     try { parts.push((await import(file)).build(ctx)); }
     catch (e) { console.error(`Could not build ${file}`, e); broken.push(file); }
@@ -120,7 +121,7 @@ async function boot() {
   // ------------------------------------------------------------ time of day
   const order = Object.keys(TIMES);
   let time = localStorage.getItem('ww_time');
-  if (!TIMES[time]) time = 'dusk';
+  if (!TIMES[time]) time = 'day';
   function setTime(key) {
     time = key;
     localStorage.setItem('ww_time', key);
@@ -137,6 +138,7 @@ async function boot() {
   const PLACES = [
     ['Market Square', 0, 0, 12], ['The Falls', FALLS.x + 10, FALLS.z + 20, 26], ['The Lake', LAKE.x, LAKE.z, 36],
     ['Old Bridge', BRIDGE.x, BRIDGE.z, 14], lotPlace('tavern', 'The Tavern', 6), lotPlace('chapel', 'The Chapel', 8), ['The Dark Forest', 115, -5, 32],
+    ['Castle Ruins', CASTLE.x, CASTLE.z, CASTLE.r + 4], ['Windmill Meadow', WINDMILL.x, WINDMILL.z, 50], ['The Misty Swamp', SWAMP.x, SWAMP.z, SWAMP.r], ['Eagle Lookout', LOOKOUT.x, LOOKOUT.z, 12],
   ];
   let here = '';
   let placeTimer;

@@ -10,6 +10,7 @@ The website is the Moderator: it hands out secret roles, runs the night and day 
 - Built-in text chat, quick chat and voice chat (or keep using Discord). At night the living are silenced, and the dead only reach the dead.
 - Friends without accounts: share your friend code, then message or invite each other while both are online. The list is saved in your browser.
 - **Explore village**: walk around a 3D medieval village. In a room, everyone who presses **Walk in the village** sees each other live, with name tags. It closes by itself when the game starts.
+- **A big land to explore**: follow the lantern trails to the castle ruins (climb the tower), the windmill meadow, the misty swamp and the Eagle Lookout above the waterfall. Press T to switch between day, dusk and night.
 - **Swimming**: walk into the river, the lake or the pool under the falls. Shift swims faster, Space leaps out onto the dock. **Stuck?** takes you back to the market square.
 - **Swings and chairs**: walk up to a free seat and press E. On a swing, W and S swing higher.
 - **Secret setup**: only the host sees which roles are picked. During the game nobody can see the list.

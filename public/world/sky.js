@@ -2,9 +2,9 @@
 import * as THREE from '/vendor/three/three.module.js';
 
 export const TIMES = {
-  day: { label: 'Day', night: 0, top: 0x3f77b5, low: 0xc3d3da, glow: 0xfff0cf, sun: 0xfff1d8, power: 3.3, dir: [0.55, 0.75, 0.42], hemi: [0xbfd6ea, 0x5d5a40, 1.25], fog: 0xb4c4cb, density: 0.0034, stars: 0, exposure: 0.95 },
-  dusk: { label: 'Dusk', night: 0.65, top: 0x27304f, low: 0xc56a3f, glow: 0xff9a4d, sun: 0xffa766, power: 2.7, dir: [-0.78, 0.36, 0.5], hemi: [0x949cc4, 0x64503f, 2.3], fog: 0x6d5458, density: 0.0052, stars: 0.35, exposure: 1.05 },
-  night: { label: 'Night', night: 1, top: 0x070c1c, low: 0x1d2a42, glow: 0x7f96c8, sun: 0xa3b8ea, power: 1.15, dir: [0.5, 0.62, -0.6], hemi: [0x4a5f92, 0x232631, 1.7], fog: 0x121a2b, density: 0.0078, stars: 1, exposure: 1.15 },
+  day: { label: 'Day', night: 0, top: 0x1f6fdc, low: 0xb4dcf4, glow: 0xffe6b0, sun: 0xffecc6, power: 3.5, dir: [0.55, 0.75, 0.42], hemi: [0xc2e0ff, 0x8c9a5c, 1.65], fog: 0xb4d6ea, density: 0.0019, stars: 0, exposure: 0.98 },
+  dusk: { label: 'Dusk', night: 0.65, top: 0x4a4a9c, low: 0xff9a70, glow: 0xffb64e, sun: 0xffb068, power: 3.1, dir: [-0.78, 0.36, 0.5], hemi: [0xc3a6e0, 0x86624a, 2.1], fog: 0xc98a8c, density: 0.0024, stars: 0.3, exposure: 1.02 },
+  night: { label: 'Night', night: 1, top: 0x0a1a50, low: 0x2c4f94, glow: 0xa2bcf4, sun: 0xa8c2ff, power: 1.6, dir: [0.5, 0.62, -0.6], hemi: [0x587cd0, 0x2a3550, 2.0], fog: 0x1b2f5e, density: 0.0038, stars: 1, exposure: 1.2 },
 };
 
 export function createSky(scene, renderer, quality) {
@@ -38,8 +38,8 @@ export function createSky(scene, renderer, quality) {
         if (up > 0.015) {
           vec2 p = v.xz / (up + 0.18) * 1.15 + time * 0.004;
           float cl = smoothstep(0.5, 0.86, fb(p)) * smoothstep(0.015, 0.22, up);
-          vec3 cc = mix(mix(low, top, 0.35) * 0.75, mix(glow, vec3(1.0), 0.35), 0.25 + 0.6 * pow(s, 3.0) + 0.35 * (1.0 - night));
-          c = mix(c, cc, cl * mix(0.75, 0.4, night));
+          vec3 cc = mix(mix(low, top, 0.35) * 0.8, mix(glow, vec3(1.0), 0.35 + 0.45 * (1.0 - night)), 0.25 + 0.6 * pow(s, 3.0) + 0.6 * (1.0 - night) - 0.3 * cl * cl);
+          c = mix(c, cc, cl * mix(0.9, 0.42, night));
         }
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
