@@ -40,7 +40,7 @@ const CAUSES = {
     'A trembling finger, one final bullet. It found %.'],
   vote: ['🪓 The village eliminated %.',
     'The village has decided. % is led to the gallows. The rope creaks once, and then there is silence.',
-    'Every finger points at %. They beg and they swear, but nobody listens. The axe falls.'],
+    'Every finger points at %. They beg and they swear, but nobody listens. The rope is waiting.'],
 };
 const QUIET = [
   'The night passed without a sound. Every door opens, and every face is still here. For now.',

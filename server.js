@@ -25,6 +25,9 @@ app.use(require('compression')()); // about 4 times less to download for friends
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build'), { maxAge: '7d' }));
 app.get('/health', (_req, res) => res.send('ok'));
+/** The version that is really running: it stays the old one until the game is restarted. */
+const VERSION = require('./public/version.js').number;
+app.get('/version', (_req, res) => res.set('Cache-Control', 'no-store').json({ number: VERSION }));
 /** The public link for friends, while play.js keeps one open. */
 const link = require('./link.js');
 app.get('/share', (_req, res) => res.set('Cache-Control', 'no-store').json({ url: link.get(PORT) }));
@@ -38,7 +41,7 @@ const io = new Server(server, {
 });
 
 // ---------------------------------------------------------------- constants
-const DURATIONS = { reveal: 20, announce: 8, hunter: 30, quickEnd: 3 };
+const DURATIONS = { reveal: 20, announce: 8, hanging: 14, hunter: 30, quickEnd: 3 };
 
 const rooms = new Map();
 const online = new Map(); // friendId -> Set of sockets
@@ -401,7 +404,8 @@ function endDiscussion(room) {
 
 function resolveVote(room) {
   room.nextPhase = 'dusk';
-  announce(room, Game.resolveVote(room));
+  const alive = () => room.players.filter((p) => p.alive).length, before = alive(), news = Game.resolveVote(room);
+  announce(room, news, alive() < before ? DURATIONS.hanging : DURATIONS.announce);
 }
 
 function endGame(room, winners) {
@@ -471,6 +475,9 @@ function viewFor(room, me) {
     friendId: (p.friendId ||= friendIdOf(p.token)),
     role: inGame && (p.id === me.id || seeAll || g.revealed.has(p.id) ||
       (!p.alive && room.settings.revealOnDeath)) ? p.role : null,
+    // For the death scene. The news already says how they died; a werewolf only shows when roles are revealed on death.
+    cause: inGame && !p.alive ? g.cause[p.id] || null : null,
+    beast: inGame && !p.alive && room.settings.revealOnDeath && R.WOLVES.includes(p.role),
     marks: inGame ? Game.marksFor(room, me, p) : [],
     away: isOut(room, p),
     silenced: inGame && !over && p.alive && g.silenced.has(p.id),

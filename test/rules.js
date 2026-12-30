@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('assert');
 const G = require('../game.js');
+assert.strictEqual(require('../public/version.js').number, require('../package.json').version, 'raise the version in both places');
 
 /** A game where the player ids are a, b, c... in seat order, with these roles. */
 function game(...roles) {

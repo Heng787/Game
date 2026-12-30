@@ -1,6 +1,7 @@
 // Cloth-building helpers and the ten tops.
 import * as THREE from '/vendor/three/three.module.js';
 import { tube, skin, weights, grow, lerp, smooth } from './rig.js';
+import { plate } from '../world/hard.js';
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const PI = Math.PI, FRONT = PI / 2, BACK = PI * 1.5, TAU = PI * 2;
@@ -152,6 +153,201 @@ export function hoop(suit, M, kind, s, mat, color, ta, tb, d, { seg = 14, from, 
   suit.add(mat, tube(rings, { seg, from, to, weight: weights[kind](M, s) }), color, shade);
 }
 
+// ---------------------------------------------------------------- hard surface (only used up close, not in low)
+/** 1 at the angle c, falling in a straight line to 0 at w away: gives a crisp ridge. */
+export const tent = (a, c, w) => Math.max(0, 1 - Math.abs(Math.atan2(Math.sin(a - c), Math.cos(a - c))) / w);
+const bell = (y, c, w) => Math.exp(-(((y - c) / w) ** 2));
+
+/** The strips of a lame along one direction of length L: folded lip, bevel, raised border, body, and back again. */
+function strips(n, L, { lo, hi, wLo, wHi, cuts, t, bev, gap, raise }) {
+  const B = Math.min(bev / L, 0.2), first = [], last = [];
+  let a = 0, z = 1;
+  const add = (list, p, q, base, up, wear, dark) => list.push({ at: [p, q], base, up, wear, dark });
+  if (lo) {
+    add(first, 0, 0, [-gap, t * 0.3], [0, 0], 0, 1); add(first, 0, B, [t * 0.3, t], [0, wLo ? raise : 0], 1); a = B;
+    if (wLo) { add(first, B, wLo / L, [t, t], [raise, raise], 0); a = wLo / L + B; add(first, wLo / L, a, [t, t], [raise, 0], 1); }
+  }
+  if (hi) {
+    add(last, 1, 1, [t * 0.3, -gap], [0, 0], 0, 1); add(last, 1 - B, 1, [t, t * 0.3], [wHi ? raise : 0, 0], 1); z = 1 - B;
+    if (wHi) { add(last, 1 - wHi / L, 1 - B, [t, t], [raise, raise], 0); z = 1 - wHi / L - B; add(last, z, 1 - wHi / L, [t, t], [0, raise], 1); }
+  }
+  const stops = [a, ...cuts, z];
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const k = Math.max(1, Math.round(n * (stops[i + 1] - stops[i])));
+    first.push({ at: Array.from({ length: k + 1 }, (_, j) => lerp(stops[i], stops[i + 1], j / k)), base: Array(k + 1).fill(t), up: Array(k + 1).fill(0), wear: 0 });
+  }
+  return [...first, ...last.reverse()];
+}
+/**
+ * A bent steel plate: real thickness, beveled edges, and an edge that folds back so it throws a small shadow on the next.
+ * fn(v, u, out) -> Vector3, directions as in sheet(). opts: closed (u wraps), bottom/top/sides (which edges show),
+ * hem/brow (width of a raised border below/above), cu/cv (crisp creases at these u/v), t (thickness), gap (depth of the fold).
+ */
+export function lame(suit, mat, color, nv, nu, fn, weight, { closed, bottom = true, top = true, sides = !closed, hem = 0, brow = 0, cu = [], cv = [], t = 0.003, bev = 0.0025, gap = 0.006, raise = 0.0025, shade } = {}) {
+  const size = (f) => { let l = 0, p = f(0); for (let i = 1; i <= 6; i++) { const q = f(i / 6); l += p.distanceTo(q); p = q; } return l; };
+  const o = { t, bev, gap, raise };
+  const A = strips(nv, size((k) => fn(k, 0.4, 0)), { ...o, lo: bottom, hi: top, wLo: hem, wHi: brow, cuts: cv });
+  const B = strips(nu, size((k) => fn(0.5, k, 0)), { ...o, lo: sides, hi: sides, cuts: cu });
+  const pos = [], nor = [], uv = [], col = [], wear = [], idx = [], e1 = V(0, 0, 0), e2 = V(0, 0, 0), n = V(0, 0, 0);
+  let first = null;
+  for (const p of A) for (const q of B) { // each patch has its own normals, so every edge between two stays crisp
+    if (p.dark && q.dark) continue;
+    const base = pos.length / 3, row = q.at.length, P = [], N = [];
+    p.at.forEach((v, i) => q.at.forEach((u, j) => {
+      const b = Math.min(p.base[i], q.base[j]), at = fn(v, u, b + (b === t ? Math.max(p.up[i], q.up[j]) : 0));
+      P.push(at); N.push(V(0, 0, 0)); pos.push(at.x, at.y, at.z); uv.push(u * 0.2, v * 0.2);
+      const k = (p.dark && p.base[i] < 0) || (q.dark && q.base[j] < 0) ? 0.3 : p.dark || q.dark ? 0.6 : 1;
+      col.push(k, k, k); wear.push(p.wear || q.wear ? 1 : 0);
+    }));
+    for (let i = 0; i + 1 < p.at.length; i++) for (let j = 0; j + 1 < row; j++) {
+      const a = i * row + j, b = a + row;
+      for (const f of [[a, b, a + 1], [a + 1, b, b + 1]]) {
+        n.crossVectors(e1.subVectors(P[f[1]], P[f[0]]), e2.subVectors(P[f[2]], P[f[0]]));
+        if (n.lengthSq() < 1e-18) continue;
+        f.forEach((k) => { N[k].add(n); idx.push(base + k); });
+      }
+    }
+    for (const m of N) { if (m.lengthSq() < 1e-20) m.set(0, 1, 0); m.normalize(); }
+    if (closed && q.at[0] === 0) first = { base, row, N };
+    if (closed && q.at[row - 1] === 1) p.at.forEach((_, i) => { // hide the seam
+      const k = i * first.row, m = first.N[k].add(N[i * row + row - 1]).normalize();
+      N[i * row + row - 1].copy(m);
+      if (first.N !== N) m.toArray(nor, (first.base + k) * 3);
+    });
+    for (const m of N) nor.push(m.x, m.y, m.z);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, k] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['color', col, 3], ['wear', wear, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, k));
+  g.setIndex(idx);
+  suit.add(mat, skin(g, weight), color, shade);
+}
+/** Placement on a surface: local z looks along n, local y is as near to `up` as it can be. */
+export function facing(p, n, up = V(0, 1, 0)) {
+  const z = n.clone().normalize(), x = up.clone().cross(z).normalize();
+  return new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(p);
+}
+/** A small cut shape: a cone with a flat top and flat sides, standing on z = 0. Rivets, gems, button rims. */
+const cut = (r0, r1, h, sides = 6) => {
+  const all = new THREE.CylinderGeometry(r1, r0, h, sides).rotateX(PI / 2).translate(0, 0, h / 2).toNonIndexed(), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(all.attributes.position.array.slice(0, sides * 27), 3)); // the last faces are the hidden bottom
+  g.computeVertexNormals();
+  return g;
+};
+export const pin = (suit, p, n, weight, r = 0.0045, color = STEEL, shade = 1.25) => piece(suit, 'metal', color, cut(r, r * 0.55, r * 0.6, 5), facing(p, n), weight, shade);
+/** A round button or brooch with a beveled rim. */
+export function button(suit, p, n, weight, r, color = GOLD) {
+  piece(suit, 'metal', color, cut(r, r * 0.86, r * 0.35, 8), facing(p, n), weight, 0.85);
+  piece(suit, 'metal', color, cut(r * 0.62, r * 0.3, r * 0.75, 6), facing(p, n), weight, 1.2);
+}
+/** A cut stone in a metal setting. */
+export function gem(suit, p, n, weight, r, color, setting = GOLD) {
+  piece(suit, 'metal', setting, cut(r * 1.45, r * 1.15, r * 0.6, 8), facing(p, n), weight);
+  piece(suit, 'metal', color, cut(r, r * 0.5, r * 1.15, 6), facing(p, n), weight, 1.3);
+}
+/** A beveled buckle frame with its prong, w by h metres. */
+export function buckle(suit, m, w, h, weight, color = STEEL) {
+  const box = (x, y, c) => (w < 0.05 ? [[-x, -y], [x, -y], [x, y], [-x, y]] : [[-x + c, -y], [x - c, -y], [x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c]]), b = Math.min(w, h) * 0.17;
+  const hole = [[-w / 2 + b, -h / 2 + b], [w / 2 - b, -h / 2 + b], [w / 2 - b, h / 2 - b], [-w / 2 + b, h / 2 - b]];
+  piece(suit, 'metal', color, plate(box(w / 2, h / 2, b), b * 0.9, b * 0.28, [hole]), m, weight);
+  piece(suit, 'metal', color, new THREE.BoxGeometry(w * 0.86, b * 0.55, b * 0.6).translate(w * 0.05, 0, b * 0.45), m, weight, 1.2);
+}
+/**
+ * Points on an arm or leg. Angles are given for the left side and mirrored for the right:
+ * 0 is outward, PI/2 the front, PI toward the body, -PI/2 the back.
+ */
+export function limb(M, kind, s) {
+  let t0 = -1, r = null;
+  const ring = (t) => { if (t !== t0) { r = M[kind](s, t); t0 = t; } return r; }, turn = (a) => (s > 0 ? a : PI - a);
+  const point = (t, a, out = 0) => ringPoint(ring(t), turn(a), out);
+  const normal = (t, a) => { const q = ring(t), b = turn(a); return V(0, 0, 0).addScaledVector(q.x, Math.cos(b)).addScaledVector(q.z, Math.sin(b)); };
+  return {
+    point, normal, weight: weights[kind](M, s),
+    /** A lame between two t values and two angles, off(v, a) metres outside the skin. */
+    fn: (ta, tb, from, to, off) => (v, u, out) => { const a = lerp(from, to, s > 0 ? u : 1 - u); return point(lerp(tb, ta, v), a, out + off(v, a)); },
+  };
+}
+
+/** Breast and back plate, gorget and fauld. S is the surface of the fauld. */
+function cuirass(suit, M, S, W, waist) {
+  const chest = surface(M, { d: 0.025, hem: 0.9, bump: (a, y) => (0.022 * tent(a, FRONT, 1.05) + 0.009 * tent(a, BACK, 0.8)) * smooth(waist, waist + 0.12, y) * bell(y, 1.24, 0.15) + 0.008 * bell(y, 1.3, 0.1) });
+  const flat = (a) => V(Math.cos(a), 0, Math.sin(a)), rivet = (a, y, e, r) => pin(suit, chest.point(a, y, e), flat(a), W, r);
+  for (const mid of [FRONT, BACK]) {
+    const f = mid === FRONT, from = mid - PI / 2 + 0.03, to = mid + PI / 2 - 0.03, fn = (lo, hi, e) => (v, u, out) => { const a = lerp(from, to, u); return chest.point(a, lerp(lo(a), hi(a), v), out + e); };
+    const edge = (a) => { const x = Math.abs(Math.cos(a)); return lerp(1.455 - (f ? 0.034 : 0.006) * (1 - smooth(0, 0.5, x)), 1.33, smooth(0.8, 1, x)); };
+    lame(suit, 'metal', STEEL, 7, 12, fn(() => waist + 0.02, edge, 0), W, { bottom: false, brow: 0.011, raise: 0.004, cu: [0.5], gap: 0.004 });
+    // the plackart: a second plate over the belly, rising to a point
+    const peak = (a) => waist + 0.075 + (f ? 0.085 : 0.05) * tent(a, mid, 1.1) ** 1.6;
+    lame(suit, 'metal', STEEL, 2, 12, fn(() => waist - 0.026, peak, 0.0045), W, { brow: 0.007, cu: [0.5], raise: 0.002, shade: 0.9 });
+    for (const k of [-1.05, -0.55, 0, 0.55, 1.05]) rivet(mid + k, peak(mid + k) - 0.014, 0.0075);
+    for (const s of [1, -1]) rivet(mid + s * 1.2, 1.3, 0.003);
+  }
+  for (const side of [0, PI]) for (const y of [waist + 0.05, waist + 0.13]) { // straps that close the sides
+    band(suit, 'leather', DARK, chest, y - 0.011, y + 0.011, 0.0095, W, { from: side - 0.42, to: side + 0.42, seg: 4, shade: 1.5 });
+    const a = side + (side ? -0.2 : 0.2);
+    buckle(suit, facing(chest.point(a, y, 0.012), flat(a)), 0.026, 0.03, W);
+  }
+  // gorget: two collars, the upper one with a turned edge
+  const g = surface(M, { d: 0.022 }), ring = (lo, hi, e) => (v, u, out) => { const a = u * TAU, p = g.point(a, lerp(lo, hi, v) - 0.012 * tent(a, FRONT, 0.7) * (1 - v), out + e); p.y += out * 0.6; return p; };
+  lame(suit, 'metal', STEEL, 2, 18, ring(1.436, 1.478, 0.006), W, { closed: true, top: false, cu: [0.25], shade: 0.95 });
+  lame(suit, 'metal', STEEL, 2, 18, ring(1.47, 1.507, 0.004), W, { closed: true, brow: 0.008, raise: 0.003, cu: [0.25] });
+  // fauld: hoops over the hips, each one's lower edge standing off the next
+  for (let i = 0; i < 4; i++) {
+    const hi = waist - 0.013 - i * 0.05, lo = (a) => hi - 0.062 - 0.012 * tent(a, FRONT, 0.5);
+    lame(suit, 'metal', STEEL, 1, 20, (v, u, out) => { const a = u * TAU; return S.point(a, lerp(lo(a), hi, v), out + lerp(0.015, 0.001, v) + 0.006 * tent(a, FRONT, 0.6)); }, W, { closed: true, top: false, cu: [0.25], hem: i === 3 ? 0.008 : 0, shade: i % 2 ? 0.88 : 1 });
+    for (const a of [FRONT - 0.95, FRONT + 0.95, BACK - 0.9, BACK + 0.9]) pin(suit, S.point(a, hi - 0.047, 0.015), flat(a), W);
+  }
+}
+/** Shoulder, arm and elbow plates. */
+function armPlates(suit, M, s) {
+  const L = limb(M, 'arm', s), w = L.weight, n = s > 0 ? 'L' : 'R', T = 0.5 / M.joint[`fore${n}`].distanceTo(M.joint[`arm${n}`]);
+  const dir = M.joint[`fore${n}`].clone().sub(M.joint[`arm${n}`]).normalize(), put = (ta, tb, from, to, off, nv, nu, o) => lame(suit, 'metal', STEEL, nv, nu, L.fn(ta, tb, from, to, off), w, o);
+  // pauldron: a cap with a ridge, then two lames that slide under it
+  const cap = (v, a, out) => { // v = 1 is the top of the shoulder
+    const q = Math.cos(v * PI / 2) ** 0.8, k = lerp(0.044, -0.066, Math.sin(v * PI / 2) ** 1.1), r = M.arm(s, 0.04), wide = 0.042 + 0.007 * tent(a, 0, 0.9) + out, b = s > 0 ? a : PI - a;
+    return ringPoint({ ...r, w: (r.w + wide) * q, f: (r.f + wide) * q, b: (r.b + wide) * q, c: r.c.clone().addScaledVector(dir, k - out * v).add(V(s * 0.008, 0, 0)) }, b);
+  };
+  const turn = (u) => lerp(-PI, PI, s > 0 ? u : 1 - u);
+  lame(suit, 'metal', STEEL, 4, 14, (v, u, out) => cap(v * 0.97, turn(u), out), w, { closed: true, top: false, hem: 0.009, raise: 0.003, cu: [0.5] });
+  put(0.036 * T, 0.036 * T + 0.09, -2, 2, (v, a) => 0.037 + 0.005 * tent(a, 0, 0.9) - 0.004 * v, 1, 8, { top: false, cu: [0.5], shade: 0.9 });
+  put(0.036 * T + 0.075, 0.036 * T + 0.16, -2, 2, (v, a) => 0.030 + 0.005 * tent(a, 0, 0.9) - 0.003 * v, 1, 8, { top: false, cu: [0.5] });
+  // haute edge: a low wall that guards the neck
+  lame(suit, 'metal', STEEL, 1, 6, (v, u, out) => { const a = lerp(PI - 1.15, PI + 1.15, s > 0 ? u : 1 - u), p = cap(0.7, a, 0.002 + 0.008 * v), k = Math.sin(PI * lerp(0.06, 0.94, u)); p.y += v * 0.055 * k - 0.004; p.x += s * 0.022; return p.add(V(Math.cos(s > 0 ? a : PI - a) * out, 0, Math.sin(a) * out)); }, w, { bottom: false, brow: 0.006, gap: 0.001, raise: 0.002 });
+  for (const a of [-1.25, 1.25]) for (const t of [0.036 * T + 0.075, 0.036 * T + 0.145]) pin(suit, L.point(t, a, t > 0.036 * T + 0.1 ? 0.034 : 0.041), L.normal(t, a), w);
+  // rerebrace, elbow and vambrace
+  put(0.2, 0.425, -PI, PI, (v, a) => 0.018 + 0.004 * tent(a, 0, 0.8), 1, 12, { closed: true, top: false, hem: 0.007, cu: [0.5] });
+  const C = -0.55, open = 1.95;
+  put(0.425, 0.475, C - open, C + open, () => 0.024, 1, 6, { bottom: false, shade: 0.88 });
+  put(0.535, 0.59, C - open, C + open, () => 0.024, 1, 6, { top: false, shade: 0.88 });
+  put(0.455, 0.56, C - open, C + open, (v, a) => 0.028 + (0.008 + 0.017 * tent(a, C, 1.3)) * (1 - Math.abs(v - 0.5) * 2) ** 0.8, 4, 8, { cu: [0.5], cv: [0.5] });
+  wing(suit, L, 0.507, 0.75, 0.034, 0.033, weights.bone(`fore${n}`), dir);
+  put(0.6, 0.93, -PI, PI, (v, a) => 0.017 + 0.005 * tent(a, 0, 0.8) + 0.004 * v * v, 2, 12, { closed: true, brow: 0.007, hem: 0.006, raise: 0.002, cu: [0.5] });
+  strapOn(suit, L, 'arm', M, s, 0.675, 0.0255, 1.0, dir);
+}
+/** The fan-shaped plate at the side of an elbow or knee. */
+function wing(suit, L, t, a, e, r, w, dir) {
+  const fan = [[-0.55, -0.35], [0, -0.95], [0.75, -0.8], [1.1, 0], [0.75, 0.8], [0, 0.95], [-0.55, 0.35]].map(([y, x]) => [x * r, y * r]);
+  const m = facing(L.point(t, a, e), L.normal(t, a), dir.clone().negate());
+  piece(suit, 'metal', STEEL, plate(fan, 0.005, 0.0016), m, w, 0.95);
+  pin(suit, L.point(t, a, e + 0.0025), L.normal(t, a), w, 0.008);
+}
+/** A leather strap round a limb with a buckle on it. */
+function strapOn(suit, L, kind, M, s, t, d, a, dir) {
+  hoop(suit, M, kind, s, 'leather', DARK, t, t + 0.026, d, { seg: 14, rows: 1, shade: 1.5 });
+  buckle(suit, facing(L.point(t + 0.013, a, d + 0.002), L.normal(t, a), dir), 0.024, 0.027, L.weight);
+}
+/** Thigh, knee and shin plates. */
+function legPlates(suit, M, s, tall) {
+  const L = limb(M, 'leg', s), down = V(0, -1, 0), put = (ta, tb, off, nv, nu, o, from = -0.6, to = 2.7) => lame(suit, 'metal', STEEL, nv, nu, L.fn(ta, tb, from, to, off), L.weight, { cu: [(FRONT - from) / (to - from)].map((k) => (s > 0 ? k : 1 - k)), ...o });
+  put(0.25, 0.435, (v, a) => 0.024 + 0.008 * tent(a, FRONT, 1), 1, 9, { bottom: false }); // starts just under the mail hem
+  put(0.415, 0.47, (v, a) => 0.029 + 0.006 * tent(a, FRONT, 1), 1, 6, { bottom: false, shade: 0.88 });
+  if (!tall) put(0.55, 0.605, (v, a) => 0.029 + 0.006 * tent(a, FRONT, 1), 1, 6, { top: false, shade: 0.88 });
+  put(0.45, 0.57, (v, a) => (tall ? 0.043 : 0.033) + (0.008 + 0.018 * tent(a, FRONT, 1.2)) * (1 - Math.abs(v - 0.5) * 2) ** 0.8, 4, 8, { cv: [0.5] });
+  wing(suit, L, 0.51, 0.05, tall ? 0.056 : 0.046, 0.04, weights.bone(s > 0 ? 'shinL' : 'shinR'), down);
+  put(tall ? 0.665 : 0.59, 0.925, (v, a) => 0.024 + 0.008 * tent(a, FRONT, 1) + 0.004 * (1 - v) ** 3, 3, 9, { top: tall, hem: 0.007, brow: tall ? 0.006 : 0 });
+  for (const t of [0.27, 0.37, ...(tall ? [] : [0.68])]) hoop(suit, M, 'leg', s, 'leather', DARK, t, t + 0.025, 0.017, { seg: 12, rows: 1, shade: 1.5 });
+  for (const [t, a] of [[0.27, -0.35], [0.39, -0.35], [0.27, 2.4], [0.39, 2.4]]) pin(suit, L.point(t, a, 0.0275), L.normal(t, a), L.weight);
+}
+
 // ---------------------------------------------------------------- tops
 /** Covered fraction of the arm for each top. */
 export const ARMS = { tunic: 0.93, peasant: 0.52, jerkin: 0.92, gambeson: 0.93, noble: 0.94, dress: 0.93, gown: 0.92, robe: 0.92, chainmail: 0.92, plate: 0.95 };
@@ -232,7 +428,9 @@ export function buildTop(suit, M, look, low) {
       band(suit, 'leather', c, S, 0.78, 1.31, 0.003, W, { from: FRONT - 0.045, to: FRONT + 0.045, seg: 2, rows: 16, shade: 0.6 });
       for (const y of [1.14, 1.21, 1.28]) {
         band(suit, 'leather', tr, S, y - 0.011, y + 0.011, 0.007, W, { from: FRONT - 0.42, to: FRONT + 0.42, seg: 8, shade: 0.7 });
-        if (!low) piece(suit, 'metal', STEEL, new THREE.TorusGeometry(0.015, 0.0038, 4, 4), new THREE.Matrix4().makeRotationZ(PI / 4).setPosition(S.point(FRONT, y, 0.013)), W);
+        if (low) continue;
+        buckle(suit, facing(S.point(FRONT, y, 0.0105), V(0, 0, 1)), 0.032, 0.034, W);
+        for (const s of [1, -1]) pin(suit, S.point(FRONT + s * 0.36, y, 0.007), V(Math.cos(FRONT + s * 0.36), 0, Math.sin(FRONT + s * 0.36)), W);
       }
       for (const s of [1, -1]) hoop(suit, M, 'arm', s, 'leather', c, 0.02, 0.11, 0.021, { seg: aseg, shade: 0.75 });
       arm = () => 0.011;
@@ -263,7 +461,7 @@ export function buildTop(suit, M, look, low) {
       collar(S, tr, neck, 0.028);
       band(suit, 'cloth', tr, S, 0.79, 1.48, 0.004, W, { from: FRONT - 0.13, to: FRONT + 0.13, seg: 4, rows: 22 });
       band(suit, 'leather', tr, S, waist - 0.05, waist - 0.035, 0.005, W, { seg });
-      if (!low) for (let y = 0.84; y < 1.45; y += 0.065) stud(suit, 'metal', GOLD, S.point(FRONT, y, 0.008), 0.009, W);
+      if (!low) for (let y = 0.84; y < 1.45; y += 0.065) button(suit, S.point(FRONT, y, 0.004), V(0, 0, 1), W, 0.0095);
       arm = (t) => 0.011 + 0.038 * Math.sin(PI * Math.min(1, (t + 0.05) / 0.34)) * (t < 0.29 ? 1 : 0);
       sleeves('cloth', c, { t1: 0.94, d: arm, n: low ? 8 : 15, bump: (a, i) => (i > 2 && i < 9 ? 0.006 * Math.abs(Math.sin(a * 5)) : 0) });
       for (const s of [1, -1]) hoop(suit, M, 'arm', s, 'cloth', tr, 0.27, 0.32, 0.015, { seg: aseg, bulge: 0.003 });
@@ -301,7 +499,7 @@ export function buildTop(suit, M, look, low) {
         const high = female ? 1.17 : 1.1;
         band(suit, 'cloth', tr, S, high - 0.022, high + 0.022, 0.005, W, { seg });
         band(suit, 'cloth', tr, S, 0.12, high, 0.004, W, { from: FRONT - 0.07, to: FRONT + 0.07, seg: 3, rows: 20 });
-        if (!low) stud(suit, 'metal', GOLD, S.point(FRONT, high, 0.01), 0.018, W);
+        if (!low) button(suit, S.point(FRONT, high, 0.005), V(0, 0, 1), W, 0.02);
       } else {
         roll(suit, 'cloth', c, S, S.hem, W, { seg, shade: 0.75 });
         // a thick folded cowl lying round the neck
@@ -352,9 +550,18 @@ export function buildTop(suit, M, look, low) {
       break;
     }
     case 'plate': {
-      const mail = surface(M, { d: 0.017, hem: 0.7, hemW: 0.215, hemF: 0.145, hemB: 0.155 });
+      const mail = surface(M, { d: 0.017, hem: 0.7, hemW: 0.215, hemF: 0.145, hemB: 0.155, bump: low ? undefined : (a, y) => -0.026 * smooth(1.39, 1.44, y) * smooth(1.5, 1.47, y) });
       body('mail', IRON, mail, round(1.497, 0.012), { rows: low ? 9 : 13, sg: low ? 16 : 28 });
       roll(suit, 'mail', IRON, mail, mail.hem, W, { seg });
+      if (!low) { // every plate a separate piece
+        S = surface(M, { d: 0.029, hem: 0.84, hemW: 0.238, hemF: 0.163, hemB: 0.173 });
+        cuirass(suit, M, S, W, waist);
+        arm = () => 0.01;
+        sleeves('mail', IRON, { t1: 0.95, d: arm });
+        for (const s of [1, -1]) { armPlates(suit, M, s); if (look.legs !== 'skirt') legPlates(suit, M, s, look.feet === 'tall'); }
+        pad = 0.055;
+        break;
+      }
       // breast and back plate, with a ridge down the front
       const chest = surface(M, { d: 0.026, hem: 0.9, bump: (a, y) => 0.016 * Math.max(0, Math.sin(a)) ** 24 * Math.exp(-(((y - 1.25) / 0.16) ** 2)) + 0.008 * Math.exp(-(((y - 1.3) / 0.1) ** 2)) });
       const neck = round(1.45, 0.035);

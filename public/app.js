@@ -52,6 +52,7 @@
   }
   socket.on('connect', () => {
     sayHello();
+    checkVersion();
     if (!store.code) return;
     socket.emit('join', { code: store.code, name: store.name, token: store.token, look: WWLook.saved() }, (res) => {
       if (res && res.error) leftRoom();
@@ -166,9 +167,18 @@
     render();
     notifyModules();
   }
-  function joinRoom(code) {
+  async function leaveRoom() {
+    const playing = S && !['lobby', 'over'].includes(S.phase);
+    const text = playing ? 'The game goes on without you. You can come back from the main menu.' : 'You go back to the main menu.';
+    if (!(await WWModal.ask({ title: 'Leave this room?', text, yes: 'Leave', no: 'Stay', kind: 'leave' })) || !S) return;
+    send('leave');
+    urlCode = '';
+    history.replaceState(null, '', '/');
+    leftRoom();
+  }
+  async function joinRoom(code) {
     if (S && S.code === code) return;
-    if (S && S.phase !== 'lobby' && !window.confirm('Leave your current game and join your friend?')) return;
+    if (S && S.phase !== 'lobby' && !(await WWModal.ask({ title: 'Join your friend?', text: 'You will leave the game you are in now.', yes: 'Leave and join', no: 'Stay', kind: 'leave' }))) return;
     if (!store.name) {
       urlCode = code;
       homeView = 'menu';
@@ -361,7 +371,28 @@
         <button class="slab" data-action="settings"><span>Settings</span></button>
         <button class="slab" data-action="quit"><span>Quit</span></button>
       </nav>
+      <p class="version">Version ${esc(WWVersion.number)} · ${esc(WWVersion.date)}<span role="status" class="${versionBad ? 'warn' : ''}">${esc(versionNote)}</span></p>
     </div></div>`;
+  }
+
+  /** The page updates by itself, the server only when it is restarted. Say so when the two differ. */
+  let versionNote = '', versionBad = false;
+  async function checkVersion() {
+    let note = '', bad = false;
+    try {
+      const res = await fetch('/version', { cache: 'no-store' });
+      if (!res.ok && res.status !== 404) return;
+      const running = res.ok ? (await res.json()).number : '0'; // servers before 1.3.0 do not know this address
+      const newer = running.localeCompare(WWVersion.number, 'en', { numeric: true });
+      bad = newer !== 0;
+      const mine = ['localhost', '127.0.0.1'].includes(location.hostname);
+      if (newer > 0) note = `Version ${running} is ready. Refresh this page to get it.`;
+      else if (newer < 0) note = mine ? 'Update not finished. Close the black window, then start Werewolf again.' : 'Update not finished. The host needs to restart the game.';
+      else note = 'Update complete';
+    } catch { return; /* offline: the connection banner says so */ }
+    versionNote = note; versionBad = bad;
+    const el = document.querySelector('.version span');
+    if (el) { el.textContent = note; el.classList.toggle('warn', bad); }
   }
 
   function quitGame() {
@@ -822,7 +853,11 @@
       await navigator.clipboard.writeText(link);
       toast('Invite link copied — paste it in Discord!');
     } catch (e) {
-      window.prompt('Copy this invite link:', link);
+      const box = document.createElement('input');
+      Object.assign(box, { type: 'text', readOnly: true, value: link });
+      box.setAttribute('aria-label', 'Invite link');
+      WWModal.open({ title: 'Copy this link', body: box, className: 'ww-ask' });
+      box.focus(); box.select();
     }
   }
 
@@ -907,12 +942,7 @@
       case 'shoot': send('hunterShoot', { targetId: id || null }); break;
       case 'lobby': send('backToLobby'); break;
       case 'leave':
-        if (!window.confirm('Leave this room?')) return;
-        send('leave');
-        urlCode = '';
-        history.replaceState(null, '', '/');
-        leftRoom();
-        break;
+        leaveRoom(); break;
     }
   });
 

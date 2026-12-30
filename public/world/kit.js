@@ -1,6 +1,12 @@
 // Shared building kit: textured materials, and a Batch that merges many pieces into a few draw calls.
 import * as THREE from '/vendor/three/three.module.js';
 import { rng } from './layout.js';
+import { block, drum, reflection } from './hard.js';
+
+/** Beveled edges on every box and cylinder. main.js turns this off on Low, before anything is built. */
+let beveled = true;
+export const setBeveled = (on) => { beveled = on; };
+export const isBeveled = () => beveled;
 
 /** Seamless grey-toned canvas texture. draw(ctx, size, rand) paints it; colours come from vertex colours. */
 function canvasTexture(size, seed, draw) {
@@ -82,6 +88,8 @@ const PAINT = {
     }
   },
 };
+/** Default bevel in metres for each material. */
+const EDGE = { stone: 0.03, wood: 0.016, plaster: 0.02, thatch: 0, tile: 0.012, cobble: 0.03, metal: 0.006, plain: 0.012 };
 /** Metres covered by one repeat of each texture. */
 const SCALE = { stone: 3.2, wood: 1.6, plaster: 4, thatch: 2.4, tile: 2.2, cobble: 3 };
 
@@ -97,7 +105,7 @@ export const MATERIALS = (() => {
     m[key] = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: key === 'plaster' ? 0.6 : 2, vertexColors: true, roughness: 0.93, metalness: 0 });
   }
   m.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-  m.metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.7 });
+  m.metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.7, envMap: reflection(), envMapIntensity: 0.7 });
   m.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   return m;
 })();
@@ -130,6 +138,7 @@ export class Batch {
     if (this.base) m.premultiply(this.base);
     const flip = m.determinant() < 0;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const worn = g.attributes.wear, light = material === 'metal' ? 0.55 : 0.22;
     const p = g.attributes.position, n = g.attributes.normal, k = 1 / (SCALE[material] || 1);
     _c.set(color);
     for (let i = 0; i < p.count; i++) {
@@ -144,12 +153,18 @@ export class Batch {
       _p.applyMatrix4(m); _n.applyMatrix3(nm).normalize();
       part.pos.push(_p.x, _p.y, _p.z);
       part.nor.push(_n.x, _n.y, _n.z);
-      part.col.push(_c.r, _c.g, _c.b);
+      const w = worn ? 1 + worn.getX(j) * light : 1; // worn edges are lighter
+      part.col.push(_c.r * w, _c.g * w, _c.b * w);
     }
     return this;
   }
-  box(material, w, h, d, matrix, color) { return this.add(material, new THREE.BoxGeometry(w, h, d), matrix, color); }
-  cyl(material, rTop, rBottom, h, matrix, color, sides = 10) { return this.add(material, new THREE.CylinderGeometry(rTop, rBottom, h, sides), matrix, color); }
+  /** `e` is the bevel; 0 keeps a plain box, for hidden or tiny pieces. */
+  box(material, w, h, d, matrix, color, e = EDGE[material] ?? 0.014) {
+    return this.add(material, beveled && e && material !== 'glow' ? block(w, h, d, e) : new THREE.BoxGeometry(w, h, d), matrix, color);
+  }
+  cyl(material, rTop, rBottom, h, matrix, color, sides = 10, e = EDGE[material] ?? 0.014) {
+    return this.add(material, beveled && e && material !== 'glow' ? drum(rTop, rBottom, h, sides, e) : new THREE.CylinderGeometry(rTop, rBottom, h, sides), matrix, color);
+  }
 
   build({ castShadow = true, receiveShadow = true } = {}) {
     const group = new THREE.Group();

@@ -238,8 +238,9 @@
       el('div', { className: 'ww-actions' },
         button('Invite', 'ww-invite k-invite', () => send('friendInvite', { to: id }, (res) => res && ctx.toast('Invite sent.'))),
         button('Chat', 'ww-chatbtn k-chat', () => showDm(id)),
-        button('Remove', 'danger k-danger', () => {
-          if (!window.confirm(`Remove ${friend(id)?.name || 'this friend'} from your friends?`)) return;
+        button('Remove', 'danger k-danger', async () => {
+          const name = friend(id)?.name || 'this friend';
+          if (!(await WWModal.ask({ title: 'Remove friend?', text: `${name} will be removed from your friends, and your chat with them is deleted.`, yes: 'Remove', no: 'Keep' }))) return;
           friends = friends.filter((f) => f.id !== id);
           delete dms[id];
           delete unreadBy[id];

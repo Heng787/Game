@@ -2,6 +2,7 @@
 // that merges every piece into a few skinned meshes. Metres; y up; the character faces +z, so its
 // left side is +x. Bind pose: standing, arms 20 degrees out from the body.
 import * as THREE from '/vendor/three/three.module.js';
+import { reflection } from '../world/hard.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -250,8 +251,8 @@ export function materials() {
     skin: std({ roughness: 0.62 }),
     cloth: std({ map: maps.cloth, bumpMap: maps.cloth, bumpScale: 0.5, roughness: 0.96, side: both }),
     leather: std({ map: maps.leather, bumpMap: maps.leather, bumpScale: 0.8, roughness: 0.6, side: both }),
-    metal: std({ roughness: 0.38, metalness: 0.75, side: both }),
-    mail: std({ map: maps.mail, bumpMap: maps.mail, bumpScale: 1.5, roughness: 0.5, metalness: 0.6, side: both }),
+    metal: std({ roughness: 0.36, metalness: 0.8, side: both, envMap: reflection(), envMapIntensity: 0.8 }),
+    mail: std({ map: maps.mail, bumpMap: maps.mail, bumpScale: 1.5, roughness: 0.5, metalness: 0.6, side: both, envMap: reflection(), envMapIntensity: 0.6 }),
     hair: std({ map: maps.hair, bumpMap: maps.hair, bumpScale: 0.8, roughness: 0.7, side: both }),
     fur: std({ map: maps.fur, bumpMap: maps.fur, bumpScale: 2, roughness: 1, side: both }),
     plain: std({ roughness: 0.85 }),
@@ -274,14 +275,15 @@ export class Suit {
   constructor() { this.parts = {}; }
   add(material, g, color = 0xffffff, shade = 1) {
     const a = (this.parts[material] ||= { pos: [], nor: [], uv: [], col: [], si: [], sw: [], idx: [] });
-    const base = a.pos.length / 3, P = g.attributes.position, count = P.count, own = g.attributes.color, k = 1 / (SCALE[material] || 1);
+    const base = a.pos.length / 3, P = g.attributes.position, count = P.count, own = g.attributes.color, worn = g.attributes.wear, light = material === 'metal' ? 0.5 : 0.2, k = 1 / (SCALE[material] || 1);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.skinIndex) throw new Error(`Suit.add(${material}): geometry has no skin weights`);
     for (const [to, name] of [['pos', 'position'], ['nor', 'normal'], ['si', 'skinIndex'], ['sw', 'skinWeight']]) for (const v of g.attributes[name].array) a[to].push(v);
     _c.set(color).multiplyScalar(shade);
     for (let i = 0; i < count; i++) {
       a.uv.push(g.attributes.uv ? g.attributes.uv.getX(i) * k : 0, g.attributes.uv ? g.attributes.uv.getY(i) * k : 0);
-      a.col.push(_c.r * (own ? own.getX(i) : 1), _c.g * (own ? own.getY(i) : 1), _c.b * (own ? own.getZ(i) : 1));
+      const w = worn ? 1 + worn.getX(i) * light : 1; // bevels from world/hard.js look worn bright
+      a.col.push(_c.r * w * (own ? own.getX(i) : 1), _c.g * w * (own ? own.getY(i) : 1), _c.b * w * (own ? own.getZ(i) : 1));
     }
     if (g.index) for (const v of g.index.array) a.idx.push(base + v); else for (let i = 0; i < count; i++) a.idx.push(base + i);
     return this;

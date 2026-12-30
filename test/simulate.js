@@ -8,6 +8,7 @@ process.env.PORT = '3999';
 process.env.TIME_SCALE = '60';
 const { server, rooms } = require('../server.js');
 const R = require('../public/roles.js');
+const { CAUSES } = require('../stories.js');
 const { io } = require('socket.io-client');
 const choices = require('./act.js');
 
@@ -16,7 +17,8 @@ const NAMES = ['Alice', 'Bob', 'Cara', 'Dan', 'Eve', 'Finn', 'Gus', 'Hana', 'Ivy
 const fail = (msg) => { console.error('❌ FAIL:', msg); process.exit(1); };
 const emit = (s, ev, data) => new Promise((res) => s.emit(ev, data || {}, res));
 const wins = {}, played = new Set();
-let games = 0;
+const seen = new Set();
+let games = 0, beasts = 0;
 
 function randomSetup(n) {
   for (;;) {
@@ -43,6 +45,13 @@ function checkLeaks(name, s) {
   if (!room || room.phase !== s.phase) return;
   if (s.phase !== 'over' && s.winners) fail('winners are known before the end');
   if (s.hunterId === me.id && !s.settings.revealOnDeath && s.players.some((p) => p !== me && p.role && !room.g.revealed.has(p.id))) fail(`${who} sees roles before the last shot`);
+  for (const p of s.players) { // death scenes: a cause only for the dead, a werewolf only when roles are revealed
+    if (!!p.cause === p.alive || (p.cause && !CAUSES[p.cause])) fail(`${p.name} is ${p.alive ? 'alive' : 'dead'} with cause ${p.cause}`);
+    if (p.beast && (p.alive || !s.settings.revealOnDeath || !R.WOLVES.includes(p.role))) fail(`${who} sees ${p.name} as a werewolf`);
+    if (!p.alive && s.settings.revealOnDeath && R.WOLVES.includes(p.role) && !p.beast) fail(`${p.name} should turn into a werewolf`);
+    if (p.beast) beasts++;
+    if (p.cause) seen.add(p.cause);
+  }
   if (s.phase === 'over' || !me.alive) return; // they may see every role
   const prince = (p) => p.role === 'prince' && room.g.revealed.has(p.id);
   for (const p of s.players) {
@@ -112,6 +121,8 @@ async function playRoom(r) {
 setTimeout(() => fail('timed out'), 55000).unref();
 Promise.all(Array.from({ length: ROOMS }, (_, r) => playRoom(r))).then(() => {
   console.log(`🎉 ${games} games finished, ${played.size} of ${R.IDS.length} roles played. Wins:`, wins);
+  if (!beasts) fail('no werewolf ever turned');
+  console.log(`Deaths seen: ${[...seen].sort().join(', ')}`);
   server.close();
   process.exit(0);
 }, (e) => fail(e.stack));

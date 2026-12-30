@@ -103,7 +103,7 @@ async function keepLink() {
     say('', 'WEREWOLF ONLINE', 'The game was already running. Keep this window open for the friends link.', '');
     return start();
   }
-  say('', 'WEREWOLF ONLINE', 'Keep this window open while you play. Close it to stop the game.', '');
+  say('', `WEREWOLF ONLINE, version ${require('./public/version.js').number}`, 'Keep this window open while you play. Close it to stop the game.', '');
   const { server } = require('./server.js');
   server.on('error', (e) => { say(`The game could not start: ${e.message}`); setTimeout(() => process.exit(1), 15000); });
   server.on('listening', start);

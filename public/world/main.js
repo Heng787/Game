@@ -3,6 +3,8 @@ import * as THREE from '/vendor/three/three.module.js';
 import { heightAt, FALLS, LAKE, BRIDGE, LOTS, CASTLE, WINDMILL, SWAMP, LOOKOUT } from './layout.js';
 import { createSky, TIMES } from './sky.js';
 import { createAmbience } from './ambience.js';
+import { MATERIALS, setBeveled } from './kit.js';
+import { materials } from '../avatar/rig.js';
 
 const $ = (s) => document.querySelector(s);
 const canvas = $('#view');
@@ -43,6 +45,9 @@ async function boot() {
   const ambience = createAmbience(settings.get().sfxVolume);
   const ctx = { scene, quality, staged, colliders: [], lamps: [], seats: [] };
 
+  setBeveled(quality === 'high');
+  /** Metal reflects a painted day sky: turn it down after dark. */
+  const shine = (night) => { MATERIALS.metal.envMapIntensity = 0.7 - 0.58 * night; materials().metal.envMapIntensity = 0.8 - 0.62 * night; materials().mail.envMapIntensity = 0.6 - 0.48 * night; };
   const parts = [];
   const broken = [];
   const steps = [
@@ -103,7 +108,7 @@ async function boot() {
   if (staged) {
     const { runCircle } = await import('./circle.js');
     const focus = { position: new THREE.Vector3(), lantern: new THREE.Object3D() };
-    window.villageStage = runCircle({ renderer, scene, camera, sky, parts, ambience, quality, sharp, net, focus, updateLamps: createLamps(focus), setNight: (k) => { night = k; } });
+    window.villageStage = runCircle({ renderer, scene, camera, sky, parts, ambience, quality, sharp, net, focus, updateLamps: createLamps(focus), setNight: (k) => { night = k; shine(k); } });
     return window.parent.WWStage.ready();
   }
 
@@ -128,6 +133,7 @@ async function boot() {
     night = TIMES[key].night;
     sky.set(key);
     ambience.setNight(night);
+    shine(night);
     parts.forEach((m) => m && m.setNight && m.setNight(night));
     $('[data-time]').textContent = TIMES[key].label;
   }

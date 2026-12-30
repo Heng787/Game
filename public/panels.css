@@ -81,3 +81,15 @@
 .ww-prompt p{margin:0 0 8px;overflow-wrap:anywhere}
 
 @media (prefers-reduced-motion:reduce){.ww-modal,.ww-prompt{animation:none}}
+
+/* The version, under the main menu. */
+.version { margin: 16px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.version span { display: block; margin-top: 2px; }
+.version .warn { color: #ffb84d; font-weight: 700; }
+@media (max-width: 700px) { .version { padding-bottom: 34px; } } /* room for the ms badge */
+
+/* A question: Leave this room? */
+.ww-ask { width: min(400px, 100%); }
+.ww-ask p { margin: 6px 2px 18px; line-height: 1.5; text-align: center; }
+.ww-ask-row { display: flex; gap: 10px; }
+.ww-ask-row button { flex: 1; min-height: 48px; }

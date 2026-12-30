@@ -1,20 +1,29 @@
 // The lantern a character carries: hangs straight down from the right hand.
 import * as THREE from '/vendor/three/three.module.js';
+import { turned, reflection } from '../world/hard.js';
 
 let made = null;
+/** Joins shapes into one, so the whole iron cage is a single draw. */
+function join(list) {
+  const flat = list.map((g) => (g.index ? g.toNonIndexed() : g)), out = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal']) out.setAttribute(k, new THREE.Float32BufferAttribute(flat.flatMap((g) => [...g.attributes[k].array]), 3));
+  return out;
+}
 function parts() {
   if (made) return made;
-  const iron = new THREE.MeshStandardMaterial({ color: 0x35332f, roughness: 0.5, metalness: 0.6 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x4a4742, roughness: 0.42, metalness: 0.75, envMap: reflection(), envMapIntensity: 0.7 });
   const glow = new THREE.MeshBasicMaterial({ color: 0xffc070 });
-  const at = (g, y) => g.translate(0, y, 0);
-  made = [
-    [at(new THREE.TorusGeometry(0.035, 0.006, 6, 12), -0.035), iron],
-    [at(new THREE.CylinderGeometry(0.015, 0.075, 0.055, 6), -0.095), iron],
-    [at(new THREE.CylinderGeometry(0.045, 0.045, 0.11, 6), -0.177), glow],
-    [at(new THREE.CylinderGeometry(0.065, 0.065, 0.022, 6), -0.245), iron],
+  const six = (profile, e) => turned(profile, 6, e, { faceted: true });
+  const cage = [
+    new THREE.TorusGeometry(0.033, 0.005, 4, 10).translate(0, -0.035, 0),
+    six([[0.078, -0.122], [0.078, -0.114], [0.022, -0.078], [0.013, -0.064]], 0.003), // roof
+    six([[0.07, -0.258], [0.062, -0.234]], 0.004), // foot
   ];
-  const bar = new THREE.CylinderGeometry(0.005, 0.005, 0.115, 4);
-  for (let i = 0; i < 6; i++) made.push([bar.clone().translate(Math.sin(i * Math.PI / 3) * 0.053, -0.177, Math.cos(i * Math.PI / 3) * 0.053), iron]);
+  for (let i = 0; i < 6; i++) { // corner posts
+    const a = i * Math.PI / 3;
+    cage.push(new THREE.BoxGeometry(0.01, 0.118, 0.01).rotateY(a).translate(Math.sin(a) * 0.055, -0.177, Math.cos(a) * 0.055));
+  }
+  made = [[join(cage), iron], [new THREE.CylinderGeometry(0.045, 0.045, 0.11, 6).translate(0, -0.177, 0), glow]];
   return made;
 }
 

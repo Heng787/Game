@@ -2,7 +2,9 @@
 // A seat: { n, x, z, floor, top, turn, back, swing }. n is the number other players receive; top is the height above the floor.
 import * as THREE from '/vendor/three/three.module.js';
 import { LAKE, FALLS, heightAt } from './layout.js';
-import { Batch, xf } from './kit.js';
+import { Batch, xf, isBeveled } from './kit.js';
+import { bolt } from './hard.js';
+import { stud, OUT } from './trim.js';
 import { ROPE_X } from '../avatar/anim.js';
 
 const WOOD = 0x4a3222, WOOD2 = 0x6e4f33, OLD = 0x5a4a3a, ROPE = 0xa89870, IRON = 0x33333a;
@@ -16,6 +18,9 @@ export function build(ctx) {
   const at = (x, z, turn) => { O = { x, z, y: heightAt(x, z), turn, c: Math.cos(turn), s: Math.sin(turn) }; b.base = xf(x, O.y, z, 0, turn); };
   const world = (lx, lz) => [O.x + lx * O.c + lz * O.s, O.z - lx * O.s + lz * O.c];
   const box = (w, h, d, x, y, z, col = WOOD, rx = 0, rz = 0) => b.box('wood', w, h, d, xf(x, y, z, rx, 0, rz), col);
+  const hard = isBeveled();
+  /** Peg heads on top of a board. */
+  const pegs = (list) => { if (hard) for (const [x, y, z] of list) b.add('wood', stud(0.018, 6), xf(x, y, z), WOOD); };
   const solid = (lx, lz, hw, hd, y1, r = 0) => { const [x, z] = world(lx, lz); colliders.push({ type: 'box', x, z, hw, hd, rot: O.turn + r, y0: O.y - 0.2, y1: O.y + y1 }); };
   const seat = (lx, lz, top, more) => { const [x, z] = world(lx, lz); const s = { x, z, floor: O.y, top, turn: O.turn, ...more }; seats.push(s); return s; };
   /** Towards a point, as a turn. */
@@ -25,7 +30,9 @@ export function build(ctx) {
     at(x, z, turn);
     box(1.7, 0.09, 0.45, 0, 0.455, 0, WOOD2);
     for (const s of [-0.65, 0.65]) box(0.12, 0.75, 0.38, s, 0.08, 0);
-    box(1.3, 0.09, 0.06, 0, 0.25, 0, OLD);
+    box(hard ? 1.52 : 1.3, 0.09, 0.06, 0, 0.25, 0, OLD); // on High the rail runs through both legs
+    pegs([-0.65, 0.65].flatMap((s) => [-0.12, 0.12].map((k) => [s, 0.5, k])));
+    if (hard) for (const s of [-0.65, 0.65]) box(0.16, 0.06, 0.42, s, 0.39, 0, OLD);
     solid(0, 0, 0.85, 0.23, 0.5);
     for (const s of [-0.42, 0.42]) seat(s, 0, 0.5);
   }
@@ -42,6 +49,8 @@ export function build(ctx) {
     for (const s of [-0.2, 0.2]) { box(0.06, 0.6, 0.06, s, 0.13, 0.18); box(0.065, 1.25, 0.06, s, 0.46, -0.235, WOOD, -0.06); }
     for (const [y, z0] of [[0.72, -0.25], [0.95, -0.264]]) box(0.42, 0.13, 0.035, 0, y, z0, OLD, -0.06);
     box(0.36, 0.05, 0.04, 0, 0.2, 0.18, OLD);
+    if (hard) for (const s of [-0.2, 0.2]) { box(0.035, 0.04, 0.4, s, 0.24, -0.02, OLD); box(0.03, 0.05, 0.38, s, 0.4, -0.02, OLD); }
+    pegs([[-0.2, 0.48, 0.18], [0.2, 0.48, 0.18]]);
     solid(0, 0, 0.24, 0.24, 0.48);
     solid(0, -0.25, 0.24, 0.04, 1.08);
     seat(0, 0.02, 0.48, { back: true });
@@ -60,6 +69,10 @@ export function build(ctx) {
       }
       box(0.1, 0.1, 1.25, s * half, 1.05, 0, OLD);
       box(0.09, 0.8, 0.09, s * (half - 0.28), BEAM - 0.24, 0, OLD, 0, -s * 0.72); // brace
+      if (hard) for (const e of [-1, 1]) { // bolts through the feet's crossbar
+        b.add('metal', bolt(0.02), xf(s * half + s * 0.075, 1.05, e * 0.62, ...OUT[s > 0 ? 'x' : '-x']), IRON);
+        b.add('metal', bolt(0.02), xf(s * half + s * 0.075, BEAM - 0.05, e * 0.045, ...OUT[s > 0 ? 'x' : '-x']), IRON);
+      }
     }
     for (let i = 0; i < count; i++) {
       const lx = (i - (count - 1) / 2) * gap, [px, pz] = world(lx, 0), m = new Batch();

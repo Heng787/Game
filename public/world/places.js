@@ -1,7 +1,9 @@
 // The far places: castle ruins, windmill and fields, misty swamp, eagle lookout.
 import * as THREE from '/vendor/three/three.module.js';
 import { CASTLE, WINDMILL, SWAMP, LOOKOUT, heightAt, roadDist, waterDist, rng } from './layout.js';
-import { Batch, xf, MATERIALS } from './kit.js';
+import { Batch, xf, MATERIALS, isBeveled } from './kit.js';
+import { strap, bolt } from './hard.js';
+import { wheel, stud, OUT } from './trim.js';
 
 const TAU = Math.PI * 2, DEG = Math.PI / 180;
 const CREAM = [0xe6d8ba, 0xd8c8a8, 0xcdbd9f, 0xeadfc6, 0xc7b79b];
@@ -11,6 +13,7 @@ const LAMP = 0xffc56b;
 export function build(ctx) {
   if (ctx.staged) return null;
   const { scene, colliders, lamps, seats } = ctx, high = ctx.quality === 'high';
+  const hard = isBeveled(), IRON = 0x3c3c44; // iron uses the 'plain' material here, so no place needs an extra draw call
   const pick = (r, a) => a[(r() * a.length) | 0];
   const ani = []; // per-frame updates
   let b;          // batch of the place being built
@@ -42,7 +45,8 @@ export function build(ctx) {
     b.base = xf(x, y, z, 0, turn);
     b.box('wood', 1.7, 0.09, 0.45, xf(0, 0.455, 0), WOOD2);
     for (const k of [-0.65, 0.65]) b.box('wood', 0.12, 0.75, 0.38, xf(k, 0.08, 0), WOOD);
-    b.box('wood', 1.3, 0.09, 0.06, xf(0, 0.25, 0), DARK);
+    b.box('wood', hard ? 1.52 : 1.3, 0.09, 0.06, xf(0, 0.25, 0), DARK);
+    if (hard) for (const k of [-0.65, 0.65]) { b.box('wood', 0.16, 0.06, 0.42, xf(k, 0.39, 0), DARK); for (const e of [-0.12, 0.12]) b.add('wood', stud(0.018, 6), xf(k, 0.5, e), WOOD); }
     b.base = null;
     solid(x, z, 0.85, 0.23, turn, y - 0.2, y + 0.5);
     for (const k of [-0.42, 0.42]) seats.push({ x: x + k * c, z: z - k * s, floor: y, top: 0.5, turn });
@@ -120,6 +124,20 @@ export function build(ctx) {
     // gatehouse
     const [gx, gz] = ring(GATE, R), gr = GATE * DEG;
     arch(gx, gz, gr, 2.5, 3.6, 2, 1);
+    if (hard) { // the portcullis, drawn up into the arch
+      b.base = xf(gx, y, gz, 0, gr);
+      const top = (k) => 3.75 + Math.sqrt(2.6 ** 2 - k * k);
+      for (let k = -2; k <= 2; k += 0.5) {
+        b.box('plain', 0.09, top(k) - 3.7, 0.07, xf(k, (top(k) + 3.7) / 2, 0), IRON);
+        b.add('plain', new THREE.ConeGeometry(0.07, 0.25, 4), xf(k, 3.58, 0, Math.PI, Math.PI / 4), IRON);
+      }
+      for (const h of [3.95, 4.5, 5.05, 5.6]) {
+        const half = Math.sqrt(2.6 ** 2 - (h - 3.7) ** 2);
+        b.box('plain', half * 2, 0.09, 0.05, xf(0, h, 0.055), IRON);
+        for (let k = -2; k <= 2; k += 0.5) if (Math.abs(k) < half) b.add('plain', stud(0.03, 6), xf(k, h, 0.08, ...OUT.z), 0x55555e);
+      }
+      b.base = null;
+    }
     block('stone', gx, y + 6.6, gz, 7.4, 0.7, 2.1, gr, CREAM[1]);
     for (let k = -3; k <= 3; k += 1.5) block('stone', gx + k * Math.cos(gr), y + 7.3, gz - k * Math.sin(gr), 0.75, 0.7, 2.1, gr, CREAM[3]);
     for (const s of [-1, 1]) {
@@ -233,6 +251,15 @@ export function build(ctx) {
       const [x, , z] = front(4.22, 0);
       block('wood', x, y, z, 1.7, 2.5, 0.25, yaw, WOOD);
       block('wood', x, y + 2.5, z, 2.1, 0.25, 0.45, yaw, DARK);
+      if (hard) {
+        b.base = xf(x, y, z, 0, yaw);
+        for (const s of [-1, 1]) b.box('wood', 0.2, 2.5, 0.42, xf(s * 0.95, 1.25, 0), DARK);
+        for (const h of [0.45, 2]) {
+          b.add('plain', strap(1.35, 0.11, 0.018), xf(-0.84, h, 0.133), IRON);
+          for (const k of [-0.7, -0.35, 0]) b.add('plain', stud(0.022), xf(k, h, 0.142, ...OUT.z), 0x55555e);
+        }
+        b.base = null;
+      }
       block('plain', x + cs * 0.5 + sn * 0.15, y + 1.2, z - sn * 0.5 + cs * 0.15, 0.12, 0.12, 0.1, yaw, GOLD);
       for (const [a, up, d] of [[1.1, 2.4, 4.02], [-1.1, 2.4, 4.02], [2.6, 2.4, 4.02], [0, 6.2, 3.36], [1.57, 7.6, 3.2], [-1.57, 7.6, 3.2], [3.14, 6.4, 3.36]]) {
         const t = yaw + a, wx = ox + Math.sin(t) * d, wz = oz + Math.cos(t) * d;
@@ -256,10 +283,16 @@ export function build(ctx) {
         b.box('wood', 0.22, 8.4, 0.18, xf(0, 4.2, 0), WOOD);
         for (let k = 1.8; k <= 8.3; k += 0.92) b.box('wood', 1.9, 0.09, 0.09, xf(0.95, k, 0.05), WOOD2);
         b.box('wood', 0.09, 6.5, 0.09, xf(1.85, 5.05, 0.05), WOOD2);
+        if (hard) { // clamps and bolts that hold the arm on the hub, and a lath along the whip
+          b.box('wood', 0.09, 6.5, 0.07, xf(0.95, 5.05, 0.09), WOOD2);
+          for (const k of [0.75, 1.35]) { b.box('plain', 0.26, 0.09, 0.22, xf(0, k, 0), IRON); b.add('plain', bolt(0.035), xf(0, k, 0.11, ...OUT.z), 0x55555e); }
+          b.add('plain', bolt(0.045), xf(0.27, 0.27, 0.25, ...OUT.z), IRON);
+        }
         b.box('plain', 1.6, 6.4, 0.04, xf(0.98, 5.05, 0), i % 2 ? 0xfff6e0 : 0xffe2c4);
       }
       b.base = null;
       b.cyl('wood', 0.55, 0.55, 0.5, xf(0, 0, 0, Math.PI / 2), GOLD, 12);
+      if (hard) b.cyl('plain', 0.12, 0.2, 0.12, xf(0, 0, 0.3, Math.PI / 2), IRON, 10);
       const sails = b.build();
       sails.position.set(hx, hy, hz);
       sails.rotation.order = 'YXZ';
@@ -272,7 +305,16 @@ export function build(ctx) {
       const [x, z] = at(-6.8, 2.5), t = yaw + 0.5, c = Math.cos(t), s = Math.sin(t);
       block('wood', x, y + 0.6, z, 1.4, 0.15, 2.3, t, WOOD2);
       for (const k of [-0.7, 0.7]) block('wood', x + k * c, y + 0.75, z - k * s, 0.1, 0.45, 2.3, t, WOOD);
-      for (const k of [-0.85, 0.85]) {
+      if (hard) {
+        for (const k of [-0.85, 0.85]) wheel((...a) => b.add(...a), xf(x + k * c, y + 0.64, z - k * s, 0, t), 0.64, DARK, WOOD2, 'plain');
+        b.base = xf(x, y, z, 0, t);
+        b.box('wood', 1.6, 0.11, 0.11, xf(0, 0.6, 0), DARK); // axle
+        for (const e of [-1, 1]) {
+          b.box('wood', 1.3, 0.35, 0.07, xf(0, 0.92, e * 1.1), WOOD);
+          for (const q of [-0.8, 0, 0.8]) { b.box('wood', 0.07, 0.5, 0.09, xf(e * 0.78, 0.94, q), DARK); b.add('plain', stud(0.018, 6), xf(e * 0.815, 1.08, q, ...OUT[e > 0 ? 'x' : '-x']), IRON); }
+        }
+        b.base = null;
+      } else for (const k of [-0.85, 0.85]) {
         b.add('wood', new THREE.TorusGeometry(0.55, 0.09, 5, 14), xf(x + k * c, y + 0.62, z - k * s, 0, t + Math.PI / 2), DARK);
         for (const a of [0, Math.PI / 3, -Math.PI / 3]) b.box('wood', 0.07, 1.05, 0.07, xf(x + k * c, y + 0.62, z - k * s, a, t), WOOD2);
       }

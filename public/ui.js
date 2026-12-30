@@ -63,5 +63,27 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
-  window.WWModal = { open, closeAll: () => [...stack].reverse().forEach((m) => m.close()) };
+  /** A question in the game's own style. ask({ title, text, yes, no, kind }) -> Promise: true for yes, false for anything else. */
+  function ask({ title, text, yes, no = 'Cancel', kind = 'danger' }) {
+    return new Promise((done) => {
+      const body = document.createElement('div'), p = document.createElement('p'), row = document.createElement('div');
+      let answer = false;
+      p.textContent = text;
+      row.className = 'ww-ask-row';
+      const button = (label, cls, value) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = cls; b.textContent = label;
+        b.addEventListener('click', () => { answer = value; modal.close(); });
+        row.append(b);
+        return b;
+      };
+      const stay = button(no, 'k-back', false);
+      button(yes, `k-${kind}`, true);
+      body.append(p, row);
+      const modal = open({ title, body, className: 'ww-ask', onClose: () => done(answer) });
+      stay.focus(); // Enter never leaves by accident
+    });
+  }
+
+  window.WWModal = { open, ask, closeAll: () => [...stack].reverse().forEach((m) => m.close()) };
 })();
