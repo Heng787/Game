@@ -1,6 +1,7 @@
 // Cloth-building helpers and the ten tops.
 import * as THREE from '/vendor/three/three.module.js';
 import { tube, skin, weights, grow, lerp, smooth } from './rig.js';
+import { RICH } from '../world/pbr.js';
 import { plate } from '../world/hard.js';
 
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -186,8 +187,9 @@ function strips(n, L, { lo, hi, wLo, wHi, cuts, t, bev, gap, raise }) {
 export function lame(suit, mat, color, nv, nu, fn, weight, { closed, bottom = true, top = true, sides = !closed, hem = 0, brow = 0, cu = [], cv = [], t = 0.003, bev = 0.0025, gap = 0.006, raise = 0.0025, shade } = {}) {
   const size = (f) => { let l = 0, p = f(0); for (let i = 1; i <= 6; i++) { const q = f(i / 6); l += p.distanceTo(q); p = q; } return l; };
   const o = { t, bev, gap, raise };
-  const A = strips(nv, size((k) => fn(k, 0.4, 0)), { ...o, lo: bottom, hi: top, wLo: hem, wHi: brow, cuts: cv });
-  const B = strips(nu, size((k) => fn(0.5, k, 0)), { ...o, lo: sides, hi: sides, cuts: cu });
+  const long = size((k) => fn(k, 0.4, 0)), wide = size((k) => fn(0.5, k, 0)), [su, sv] = RICH ? [wide, long] : [0.2, 0.2]; // UVs in meters on High
+  const A = strips(nv, long, { ...o, lo: bottom, hi: top, wLo: hem, wHi: brow, cuts: cv });
+  const B = strips(nu, wide, { ...o, lo: sides, hi: sides, cuts: cu });
   const pos = [], nor = [], uv = [], col = [], wear = [], idx = [], e1 = V(0, 0, 0), e2 = V(0, 0, 0), n = V(0, 0, 0);
   let first = null;
   for (const p of A) for (const q of B) { // each patch has its own normals, so every edge between two stays crisp
@@ -195,7 +197,7 @@ export function lame(suit, mat, color, nv, nu, fn, weight, { closed, bottom = tr
     const base = pos.length / 3, row = q.at.length, P = [], N = [];
     p.at.forEach((v, i) => q.at.forEach((u, j) => {
       const b = Math.min(p.base[i], q.base[j]), at = fn(v, u, b + (b === t ? Math.max(p.up[i], q.up[j]) : 0));
-      P.push(at); N.push(V(0, 0, 0)); pos.push(at.x, at.y, at.z); uv.push(u * 0.2, v * 0.2);
+      P.push(at); N.push(V(0, 0, 0)); pos.push(at.x, at.y, at.z); uv.push(u * su, v * sv);
       const k = (p.dark && p.base[i] < 0) || (q.dark && q.base[j] < 0) ? 0.3 : p.dark || q.dark ? 0.6 : 1;
       col.push(k, k, k); wear.push(p.wear || q.wear ? 1 : 0);
     }));

@@ -3,6 +3,8 @@
 // left side is +x. Bind pose: standing, arms 20 degrees out from the body.
 import * as THREE from '/vendor/three/three.module.js';
 import { reflection } from '../world/hard.js';
+import { RICH } from '../world/pbr.js';
+import { METERS, fabrics } from './fabric.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -143,6 +145,8 @@ export const weights = {
   },
 };
 
+const DETAIL = RICH && typeof document !== 'undefined'; // full PBR textures, on High
+
 // ---------------------------------------------------------------- geometry
 /**
  * Skin a tube over a list of rings. The heart of every body part and garment.
@@ -156,6 +160,8 @@ export function tube(rings, opts = {}) {
   const { seg = 20, weight, capStart, capEnd, shape = 2.15, from = 0, to = Math.PI * 2, bump } = opts;
   const pos = [], uv = [], idx = [], n = rings.length, row = seg + 1;
   const p = V(0, 0, 0), prev = V(0, 0, 0);
+  // On High the pattern runs straight at the front (or the middle of an open sheet) and slants least elsewhere.
+  const zero = !DETAIL ? from : Math.abs(to - from - Math.PI * 2) < 1e-6 ? from + Math.PI / 2 : (from + to) / 2;
   let along = 0;
   rings.forEach((r, i) => {
     if (i) along += prev.distanceTo(r.c);
@@ -168,7 +174,7 @@ export function tube(rings, opts = {}) {
       const out = bump ? bump(a, i, n) : 0;
       p.copy(r.c).addScaledVector(r.x, cx * r.w + co * out).addScaledVector(r.z, sz * (si >= 0 ? r.f : r.b) + si * out);
       pos.push(p.x, p.y, p.z);
-      uv.push((a - from) * size, along);
+      uv.push((a - zero) * size, along);
     }
   });
   const axis = V(0, 0, 0).crossVectors(rings[0].z, rings[0].x);
@@ -233,12 +239,21 @@ function texture(draw, size = 128) {
   t.anisotropy = 4;
   return t;
 }
-const SCALE = { cloth: 0.05, leather: 0.16, mail: 0.045, hair: 0.09, fur: 0.12 }; // metres per texture repeat
+const SCALE = DETAIL ? METERS : { cloth: 0.05, leather: 0.16, mail: 0.045, hair: 0.09, fur: 0.12 }; // metres per texture repeat
 let shared = null;
 /** Material keys: skin, cloth, leather, metal, mail, hair, fur, plain, eye. All tinted by vertex colour. */
 export function materials() {
   if (shared) return shared;
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...o });
+  const both = THREE.DoubleSide;
+  if (DETAIL) {
+    const f = fabrics(), shiny = (envMapIntensity) => ({ side: both, envMap: reflection(), envMapIntensity });
+    return shared = {
+      skin: std(f.skin), cloth: std({ ...f.cloth, side: both }), leather: std({ ...f.leather, side: both }),
+      metal: std({ ...f.metal, ...shiny(0.8) }), mail: std({ ...f.mail, ...shiny(0.6) }),
+      hair: std({ ...f.hair, side: both }), fur: std({ ...f.fur, side: both }), plain: std(f.plain), eye: std({ roughness: 0.12 }),
+    };
+  }
   const maps = {
     cloth: texture((g, s) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { g.fillStyle = (x + y) % 2 ? '#fff' : '#d6d6d6'; g.fillRect(x * s / 16, y * s / 16, s / 16, s / 16); g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x * s / 16, y * s / 16, (x + y) % 2 ? 1 : s / 16, (x + y) % 2 ? s / 16 : 1); } }),
     leather: texture((g, s, r) => { for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.1})`; g.beginPath(); g.arc(r() * s, r() * s, 1 + r() * 4, 0, 7); g.fill(); } }),
@@ -246,7 +261,6 @@ export function materials() {
     hair: texture((g, s, r) => { for (let i = 0; i < 260; i++) { const v = 120 + r() * 135 | 0; g.fillStyle = `rgba(${v},${v},${v},.7)`; g.fillRect(r() * s, 0, 1 + r() * 2, s); } }),
     fur: texture((g, s, r) => { g.fillStyle = '#aaa'; g.fillRect(0, 0, s, s); for (let i = 0; i < 1500; i++) { const v = 90 + r() * 165 | 0, x = r() * s, y = r() * s; g.strokeStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 6, y + 5 + r() * 8); g.stroke(); } }),
   };
-  const both = THREE.DoubleSide;
   shared = {
     skin: std({ roughness: 0.62 }),
     cloth: std({ map: maps.cloth, bumpMap: maps.cloth, bumpScale: 0.5, roughness: 0.96, side: both }),
@@ -259,6 +273,30 @@ export function materials() {
     eye: std({ roughness: 0.12 }),
   };
   return shared;
+}
+
+/** A copy with UVs in meters, projected along each triangle's main direction. Points are split where that direction changes. */
+export function boxed(g) {
+  const P = g.attributes.position, ix = g.index ? g.index.array : [...Array(P.count).keys()], seen = new Map(), from = [], uv = [], idx = [];
+  const a = V(0, 0, 0), b = V(0, 0, 0), c = V(0, 0, 0);
+  for (let i = 0; i < ix.length; i += 3) {
+    a.fromBufferAttribute(P, ix[i]); b.fromBufferAttribute(P, ix[i + 1]).sub(a); c.fromBufferAttribute(P, ix[i + 2]).sub(a); b.cross(c);
+    const x = Math.abs(b.x), y = Math.abs(b.y), z = Math.abs(b.z), side = x > y && x > z ? 0 : y > z ? 1 : 2;
+    for (let j = i; j < i + 3; j++) {
+      const v = ix[j], key = v * 3 + side;
+      if (!seen.has(key)) { seen.set(key, from.length); from.push(v); uv.push(side ? P.getX(v) : P.getZ(v), side === 1 ? P.getZ(v) : P.getY(v)); }
+      idx.push(seen.get(key));
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, { array, itemSize: n }] of Object.entries(g.attributes)) {
+    const to = new array.constructor(from.length * n);
+    from.forEach((v, i) => { for (let k = 0; k < n; k++) to[i * n + k] = array[v * n + k]; });
+    out.setAttribute(name, new THREE.BufferAttribute(to, n));
+  }
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  return out;
 }
 
 // ---------------------------------------------------------------- Suit
@@ -274,9 +312,11 @@ const _c = new THREE.Color();
 export class Suit {
   constructor() { this.parts = {}; }
   add(material, g, color = 0xffffff, shade = 1) {
+    if (!g.attributes.normal) g.computeVertexNormals();
+    // Pieces from world/hard.js have no UVs, and three.js shapes have 0..1 ones: both get UVs in meters.
+    if (DETAIL && material !== 'eye' && (!g.attributes.uv || (g.type !== 'BufferGeometry' && material !== 'hair' && material !== 'fur'))) g = boxed(g);
     const a = (this.parts[material] ||= { pos: [], nor: [], uv: [], col: [], si: [], sw: [], idx: [] });
     const base = a.pos.length / 3, P = g.attributes.position, count = P.count, own = g.attributes.color, worn = g.attributes.wear, light = material === 'metal' ? 0.5 : 0.2, k = 1 / (SCALE[material] || 1);
-    if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.skinIndex) throw new Error(`Suit.add(${material}): geometry has no skin weights`);
     for (const [to, name] of [['pos', 'position'], ['nor', 'normal'], ['si', 'skinIndex'], ['sw', 'skinWeight']]) for (const v of g.attributes[name].array) a[to].push(v);
     _c.set(color).multiplyScalar(shade);

@@ -187,6 +187,7 @@ test/social.js     Checks chat, voice and friends secrecy
 public/net.js      Reconnecting, getting a seat back, speed in ms
 public/buttons.js, buttons.css   One look and icon for each kind of button
 test/connection.js Checks drops, lost seats and slow players
+public/world/pbr.js, surfaces.js   PBR textures drawn in code (High graphics only)
 public/world/hard.js, trim.js   Beveled shapes, bolts, nails, hoops and wheels
 public/world/deaths.js   Death scenes, public/avatar/wolf.js the 3D werewolf
 test/cleanup.js    Checks abandoned rooms are deleted

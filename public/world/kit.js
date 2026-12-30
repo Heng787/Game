@@ -2,6 +2,8 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { rng } from './layout.js';
 import { block, drum, reflection } from './hard.js';
+import { RICH } from './pbr.js';
+import { surface } from './surfaces.js';
 
 /** Beveled edges on every box and cylinder. main.js turns this off on Low, before anything is built. */
 let beveled = true;
@@ -91,7 +93,9 @@ const PAINT = {
 /** Default bevel in metres for each material. */
 const EDGE = { stone: 0.03, wood: 0.016, plaster: 0.02, thatch: 0, tile: 0.012, cobble: 0.03, metal: 0.006, plain: 0.012 };
 /** Metres covered by one repeat of each texture. */
-const SCALE = { stone: 3.2, wood: 1.6, plaster: 4, thatch: 2.4, tile: 2.2, cobble: 3 };
+const SCALE = { stone: 3.2, wood: 1.6, plaster: 4, thatch: 2.4, tile: 2.2, cobble: 3, metal: 0.6 };
+const PLANK = 1 / 6; // of the wood texture
+
 
 /**
  * Shared materials, all tinted by vertex colour. Keys: stone, wood, plaster, thatch, tile, cobble,
@@ -101,20 +105,47 @@ export const MATERIALS = (() => {
   const m = {};
   let seed = 11;
   for (const key of Object.keys(PAINT)) {
+    if (RICH) { m[key] = new THREE.MeshStandardMaterial({ vertexColors: true, ...surface(key) }); continue; }
     const map = canvasTexture(256, seed++, PAINT[key]);
     m[key] = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: key === 'plaster' ? 0.6 : 2, vertexColors: true, roughness: 0.93, metalness: 0 });
   }
-  m.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-  m.metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.7, envMap: reflection(), envMapIntensity: 0.7 });
+  m.plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...(RICH && surface('plain')) });
+  m.metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.7, envMap: reflection(), envMapIntensity: 0.7, ...(RICH && surface('metal')) });
   m.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   return m;
 })();
 
-const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _c = new THREE.Color();
+const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
 /** Compose a matrix from position, rotation (Euler XYZ, radians) and scale. */
 export function xf(x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
   return new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz));
+}
+
+/**
+ * High: texture directions for one piece. Grain runs along narrow beams, each beam shows one whole plank, no two pieces
+ * start at the same spot, and roof rows always point downhill. lay(face normal, x, y, z) gives [u, v] in metres.
+ */
+function layout(material, g, m, scale) {
+  const e = m.elements, k = SCALE[material] || 1, luck = (n) => { const v = Math.sin(e[12] * 12.99 + e[13] * 37.7 + e[14] * 78.23 + n) * 43758.5; return v - Math.floor(v); };
+  if (material === 'tile' || material === 'thatch') {
+    const up = new THREE.Vector3(e[1] / scale.x, e[5] / scale.y, e[9] / scale.z).normalize(), s = new THREE.Vector3(), t = new THREE.Vector3(), a = luck(1) * k;
+    return (n, axis, x, y, z) => {
+      t.copy(up).addScaledVector(n, -n.dot(up));
+      if (t.lengthSq() < 0.03) return axis === 1 ? [x, z] : axis ? [x, y] : [z, y];
+      s.crossVectors(t.normalize(), n);
+      return [x * s.x + y * s.y + z * s.z + a, x * t.x + y * t.y + z * t.z];
+    };
+  }
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox, mid = [0, 1, 2].map((i) => (min.getComponent(i) + max.getComponent(i)) / 2 * scale.getComponent(i)), size = [0, 1, 2].map((i) => (max.getComponent(i) - min.getComponent(i)) * scale.getComponent(i));
+  const a = luck(1), b = luck(2);
+  return (n, axis, x, y, z) => {
+    const p = [x, y, z], i = axis ? 0 : 2, j = axis === 1 ? 2 : 1;
+    if (material !== 'wood') return [p[i] + a * k, p[j] + (material === 'stone' ? 0 : b * k)];
+    const turn = size[j] < 0.5 && size[i] > size[j] * 1.3, c = turn ? j : i, l = turn ? i : j, row = Math.floor(a * 6);
+    return [size[c] < 0.36 ? p[c] - mid[c] + (row + 0.5) * PLANK * k : p[c] + row * PLANK * k, p[l] + b * k];
+  };
 }
 
 /**
@@ -141,13 +172,18 @@ export class Batch {
     const worn = g.attributes.wear, light = material === 'metal' ? 0.55 : 0.22;
     const p = g.attributes.position, n = g.attributes.normal, k = 1 / (SCALE[material] || 1);
     _c.set(color);
+    const lay = RICH && material !== 'glow' && layout(material, g, m, scale);
     for (let i = 0; i < p.count; i++) {
       const j = flip ? i - (i % 3) + (2 - (i % 3)) : i;
       _p.fromBufferAttribute(p, j); _n.fromBufferAttribute(n, j);
       const x = _p.x * scale.x, y = _p.y * scale.y, z = _p.z * scale.z;
       const f = i - (i % 3); // one projection per triangle, so faces never smear
       const ax = Math.abs(n.getX(f) + n.getX(f + 1) + n.getX(f + 2)), ay = Math.abs(n.getY(f) + n.getY(f + 1) + n.getY(f + 2)), az = Math.abs(n.getZ(f) + n.getZ(f + 1) + n.getZ(f + 2));
-      if (ay >= ax && ay >= az) part.uv.push(x * k, z * k);
+      if (lay) {
+        if (i === f) _f.set(n.getX(f) + n.getX(f + 1) + n.getX(f + 2), n.getY(f) + n.getY(f + 1) + n.getY(f + 2), n.getZ(f) + n.getZ(f + 1) + n.getZ(f + 2)).divide(scale).normalize();
+        const [u, v] = lay(_f, ay >= ax && ay >= az ? 1 : ax >= az ? 0 : 2, x, y, z);
+        part.uv.push(u * k, v * k);
+      } else if (ay >= ax && ay >= az) part.uv.push(x * k, z * k);
       else if (ax >= az) part.uv.push(z * k, y * k);
       else part.uv.push(x * k, y * k);
       _p.applyMatrix4(m); _n.applyMatrix3(nm).normalize();

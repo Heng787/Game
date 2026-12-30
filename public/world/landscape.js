@@ -1,5 +1,7 @@
 // Landscape: terrain, waterfall, water and the far mountains.
 import * as THREE from '/vendor/three/three.module.js';
+import { RICH } from './pbr.js';
+import { surface } from './surfaces.js';
 import { WATER_Y, WORLD_R, VILLAGE_R, SQUARE_R, FALLS, RIVER, POOL, LAKE, PLAY_R, PONDS, MEADOW, SWAMP, LOOKOUT, heightAt, roadDist, waterDist, rng, noise, fbm, clamp, lerp, smooth } from './layout.js';
 
 const LIP_Y = FALLS.topY - 0.4, LIP_Z = -118.4, THROW = 4.7;
@@ -47,11 +49,12 @@ function groundMaterial(detail) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detail };
+    if (RICH) s.uniforms.uRelief = { value: surface('ground', detail) };
     s.vertexShader = 'attribute vec3 aSurf;\nvarying vec3 vSurf, vW, vWN;\n' + s.vertexShader.replace('#include <fog_vertex>',
       '#include <fog_vertex>\n vSurf = aSurf; vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = `uniform sampler2D uDetail;
 varying vec3 vSurf, vW, vWN;
-float gBump, gRough;
+float gBump, gRough;${RICH ? '\nuniform sampler2D uRelief;\nvec2 gSlope;' : ''}
 vec4 det(vec2 p){ return texture2D(uDetail, p); }
 ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
 {
@@ -119,7 +122,15 @@ vec4 det(vec2 p){ return texture2D(uDetail, p); }
   // spray-wet ground around the falls
   float wet = 1.0 - smoothstep(9.0, 22.0, length(p - vec2(${FALLS.x.toFixed(1)}, ${BASE_Z.toFixed(1)})) + wob * 3.0 + max(vW.y - 12.0, 0.0) * 0.5);
   col *= 1.0 - 0.45 * wet; rough = mix(rough, 0.32, wet * max(rock, mud));
-  diffuseColor.rgb = col; gBump = h; gRough = rough;
+${RICH ? `  // High: stones and soil get real slopes from one more picture, laid exactly over the stones above
+  vec2 sCob = texture2D(uRelief, p / 2.5).rg - 0.5, sPeb = texture2D(uRelief, p / 1.35 + 0.21).rg - 0.5, sSoil = (texture2D(uRelief, R * p / 0.83).ba - 0.5) * R;
+  float hard = max(rock, snow);
+  vec2 sl = mix(sSoil * 1.5, sSoil * 0.9 + sPeb * stone * 1.6, dirtW);
+  sl = mix(sl, sCob * 2.4 + sSoil * 0.3, paved);
+  sl = mix(sl, sPeb * pb * 2.0 + sSoil * 0.5, mud);
+  gSlope = sl * (1.0 - hard); h = mix(near.r * 0.03, h, hard);
+  rough = mix(rough, 0.92 - 0.36 * smoothstep(0.25, 0.95, cob.b) * (0.5 + 0.5 * cob.a) - 0.08 * fine.r, paved * (1.0 - hard) * (1.0 - mud));
+` : ''}  diffuseColor.rgb = col; gBump = h; gRough = rough;
 }`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
@@ -128,7 +139,7 @@ vec4 det(vec2 p){ return texture2D(uDetail, p); }
   float d = dot(sx, r1);
   float fade = 1.0 - smoothstep(30.0, 90.0, length(vViewPosition));
   vec3 g = sign(d) * (dFdx(gBump) * r1 + dFdy(gBump) * r2) * fade;
-  normal = normalize(abs(d) * normal - g);
+  normal = normalize(abs(d) * normal - g);${RICH ? '\n  normal = normalize(normal - (viewMatrix * vec4(gSlope.x, 0.0, gSlope.y, 0.0)).xyz * fade);' : ''}
 }`);
   };
   return m;

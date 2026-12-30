@@ -3,6 +3,7 @@
 // Everything is one skinned mesh with one material: fur tufts, claws, eyes and torn clothes together.
 import * as THREE from '/vendor/three/three.module.js';
 import { BONES, lerp, smooth, measure, tube, weights, materials } from './rig.js';
+import { RICH } from '../world/pbr.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const PI = Math.PI, TAU = PI * 2, FRONT = PI / 2, BACK = PI * 1.5;
@@ -324,6 +325,8 @@ const EDGE = 'vec3(1.0, 0.27, 0.03)';
 
 function wolfMaterial(u) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide, map: materials().fur.map });
+  const f = RICH && materials().fur; // High: the fur's bumps, shine and shadows, only where vFx.y says fur
+  if (f) Object.assign(m, { normalMap: f.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughnessMap: f.roughnessMap, aoMap: f.aoMap });
   m.customProgramCacheKey = () => 'ww-wolf';
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -336,11 +339,13 @@ function wolfMaterial(u) {
       float wwEdge = 0.0;
       if (uSwap < 1.05) { float o = wwOrder(vB); if (o > uSwap) discard; wwEdge = smoothstep(uSwap - 0.05, uSwap, o); }`)
       .replace('#include <map_fragment>', 'diffuseColor.rgb *= mix(vec3(0.82), texture2D(map, vMapUv).rgb * 1.25, vFx.y);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, 0.22, vFx.z);')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(roughness${f ? ' * mix(1.0, texture2D(roughnessMap, vRoughnessMapUv).g, vFx.y)' : ''}, 0.22, vFx.z);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n if (vFx.w > 0.5) normal = normalize(vNormal);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float wwRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * step(vFx.x, 0.5);
       totalEmissiveRadiance += diffuseColor.rgb * (vFx.x * uGlow + wwRim * 0.22) + ${EDGE} * wwEdge * 0.45;`);
+    if (f) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', 'vec3 wwFlat = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(wwFlat, normal, vFx.y));')
+      .replace('#include <aomap_fragment>', THREE.ShaderChunk.aomap_fragment.replace('* aoMapIntensity', '* aoMapIntensity * vFx.y'));
   };
   return m;
 }

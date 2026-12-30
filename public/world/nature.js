@@ -3,6 +3,8 @@
 import * as THREE from '/vendor/three/three.module.js';
 import { heightAt, isClear, roadDist, waterDist, rng, noise, clamp, smooth, LOTS, ROADS, ROAD_HALF, SQUARE_R, VILLAGE_R, PLAY_R, FALLS, LAKE, TRAILS, CASTLE, WINDMILL, MEADOW, SWAMP, LOOKOUT } from './layout.js';
 import { MATERIALS, Batch, xf } from './kit.js';
+import { RICH } from './pbr.js';
+import { surface } from './surfaces.js';
 
 const TAU = Math.PI * 2;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -290,6 +292,20 @@ function vegMaterial(map, time, fade) {
       if (vShow ${mode === 'near' ? '>' : '<='} fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`);
     // Both faces of a card keep the bent normal, for soft shading.
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+    if (!RICH) return;
+    // High: ridges on trunks and limbs. Only the bark square of the atlas reads the extra picture.
+    sh.uniforms.uBark = { value: surface('bark') };
+    sh.fragmentShader = 'uniform sampler2D uBark;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      vec2 bUv = vMapUv * vec2(4.0, ${ROWS}.0), bAt = floor(bUv), bx = dFdx(bUv), by = dFdy(bUv);
+      vec3 qx = dFdx(-vViewPosition), qy = dFdy(-vViewPosition);
+      if (bAt.x == ${T.bark % 4}.0 && bAt.y == ${Math.floor(T.bark / 4)}.0) {
+        vec2 rep = vec2(2.0, 3.0) / 0.98; bUv -= bAt + 0.01; // the square has a 1% rim
+        vec3 bk = textureGrad(uBark, bUv * rep, bx * rep, by * rep).rgb;
+        vec3 px = cross(qy, normal), py = cross(normal, qx), bt = px * bx.x + py * by.x, bb = px * bx.y + py * by.y;
+        float bs = max(dot(bt, bt), dot(bb, bb));
+        if (bs > 0.0) normal = normalize(normal - ((bk.r - 0.5) * bt + (bk.g - 0.5) * bb) * inversesqrt(bs) * 2.6);
+        diffuseColor.rgb *= 0.5 + 0.72 * bk.b; roughnessFactor = 0.98 - 0.14 * bk.b;
+      }`);
   };
   m.customProgramCacheKey = () => 'veg' + (fade || '');
   return m;
@@ -583,7 +599,7 @@ export function build(ctx) {
     g.computeVertexNormals();
     return g;
   })();
-  const rockMat = new THREE.MeshStandardMaterial({ map: MATERIALS.plaster.map, bumpMap: MATERIALS.plaster.map, bumpScale: 3, vertexColors: true, flatShading: true, roughness: 0.95 });
+  const rockMat = RICH ? new THREE.MeshStandardMaterial({ ...surface('rock'), vertexColors: true, flatShading: true }) : new THREE.MeshStandardMaterial({ map: MATERIALS.plaster.map, bumpMap: MATERIALS.plaster.map, bumpScale: 3, vertexColors: true, flatShading: true, roughness: 0.95 });
   const nearLot = (x, z) => LOTS.some((l) => Math.hypot(x - l.x, z - l.z) < Math.hypot(l.w, l.d) / 2 + 3);
   const u = rng(5200), wild = ctx.staged ? 120 : PLAY_R + 10;
   const scatter = (count, rMin, rMax, margin, fn) => {

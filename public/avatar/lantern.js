@@ -1,6 +1,8 @@
 // The lantern a character carries: hangs straight down from the right hand.
 import * as THREE from '/vendor/three/three.module.js';
 import { turned, reflection } from '../world/hard.js';
+import { RICH } from '../world/pbr.js';
+import { materials, boxed } from './rig.js';
 
 let made = null;
 /** Joins shapes into one, so the whole iron cage is a single draw. */
@@ -12,6 +14,7 @@ function join(list) {
 function parts() {
   if (made) return made;
   const iron = new THREE.MeshStandardMaterial({ color: 0x4a4742, roughness: 0.42, metalness: 0.75, envMap: reflection(), envMapIntensity: 0.7 });
+  if (RICH) { const { map, normalMap, aoMap, roughnessMap, metalnessMap } = materials().metal; Object.assign(iron, { map, normalMap, aoMap, roughnessMap, metalnessMap, roughness: 1.15, metalness: 0.95 }); }
   const glow = new THREE.MeshBasicMaterial({ color: 0xffc070 });
   const six = (profile, e) => turned(profile, 6, e, { faceted: true });
   const cage = [
@@ -23,7 +26,9 @@ function parts() {
     const a = i * Math.PI / 3;
     cage.push(new THREE.BoxGeometry(0.01, 0.118, 0.01).rotateY(a).translate(Math.sin(a) * 0.055, -0.177, Math.cos(a) * 0.055));
   }
-  made = [[join(cage), iron], [new THREE.CylinderGeometry(0.045, 0.045, 0.11, 6).translate(0, -0.177, 0), glow]];
+  let body = join(cage);
+  if (RICH) { body = boxed(body); body.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 6; }); } // small, so a finer pattern
+  made = [[body, iron], [new THREE.CylinderGeometry(0.045, 0.045, 0.11, 6).translate(0, -0.177, 0), glow]];
   return made;
 }
 

@@ -2,6 +2,8 @@
 // Poses are written over the living pose, effects come from small shared pools, sounds are made in code.
 import * as THREE from '/vendor/three/three.module.js';
 import { Batch, xf, isBeveled } from './kit.js';
+import { RICH } from './pbr.js';
+import { surface } from './surfaces.js';
 import { plate, strap, bolt } from './hard.js';
 import { stud, OUT } from './trim.js';
 import { smooth, lerp } from '../avatar/rig.js';
@@ -330,6 +332,10 @@ export function createDeaths({ scene, camera, low, people }) {
     for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${i % 3 ? '30,18,10' : '190,150,110'},${0.1 + Math.random() * 0.22})`; g.fillRect(0, Math.random() * 64, 64, 0.6 + Math.random() * 1.8); }
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
     const wood = new THREE.MeshStandardMaterial({ map, roughness: 0.95 }), hemp = new THREE.MeshStandardMaterial({ color: 0xb59a68, roughness: 1 });
+    if (RICH) { // the village's wood, one plank per beam, grain along it
+      const s = surface('wood'), lay = (t) => { t = t.clone(); t.matrixAutoUpdate = false; t.matrix.set(0, 1 / 6, 0, 1, 0, 0, 0, 0, 1); return t; }, orm = lay(s.aoMap);
+      wood.setValues({ color: 0x977a61, map: lay(s.map), normalMap: lay(s.normalMap), aoMap: orm, roughnessMap: orm, roughness: 1 });
+    }
     const box = new THREE.BoxGeometry(1, 1, 1), group = new THREE.Group(), frame = new THREE.InstancedMesh(box, wood, 48);
     const mesh = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
     frame.castShadow = frame.receiveShadow = true; frame.frustumCulled = false;
