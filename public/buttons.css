@@ -33,6 +33,7 @@ button.btn-invite { --c: #e8c46a; border: 2px dotted var(--c); }
 button.btn-link { --c: #7ab8ff; text-decoration: underline; text-underline-offset: 3px; }
 button.btn-village { --c: #6fbf5f; border-radius: 22px 22px 6px 6px; }
 button.btn-character { --c: #d58bd0; border-radius: 6px 18px 6px 18px; }
+button.btn-download { --c: #7ab8ff; border-radius: 5px 5px 18px 18px; }
 button.btn-settings, button.btn-quality, button.btn-menu { --c: #a9b4c4; border-radius: 5px; }
 button.btn-danger { --c: #ff6b7a; border-width: 2px; border-radius: 4px; background: #3f1622; color: #ffd5da; }
 button.btn-leave { --c: #ff8a80; border-left-width: 5px; border-radius: 4px 12px 12px 4px; }
@@ -98,4 +99,9 @@ button.btn.ww-chat-fab { border-radius: 999px 999px 999px 6px; }
   .cc-root button.btn.cc-save { flex-direction: row; gap: .45em; }
   .footer button.btn { flex: 1 1 0; min-width: 0; }
 }
+.ww-download p { margin: 4px 2px 10px; line-height: 1.5; }
+.ww-download ol { margin: 0 0 10px; padding-left: 22px; line-height: 1.7; }
+a.ww-dl { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 6px 6px 18px 18px; border: 1px solid #7ab8ff;
+  background: color-mix(in srgb, #7ab8ff 34%, #100809); color: #fff; font-weight: 700; text-decoration: none; }
+a.ww-dl:hover { filter: brightness(1.18); }
 @media (prefers-reduced-motion: reduce) { button.btn { transition: none; } }

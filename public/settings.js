@@ -128,6 +128,52 @@
     return list.reduce((best, v) => (score(v) > (best ? score(best) : 0) ? v : best), null);
   }
 
+  // Recorded narrators, see lines.js. The saved choice: '' (George), 'rec:<voice>', 'device' or a voice of this device.
+  const { VOICES = [], clips = () => null } = window.WWLines || {};
+  const recorded = () => {
+    const id = settings.narratorVoice === '' ? 'bm_george' : settings.narratorVoice.replace(/^rec:/, '');
+    return VOICES.some((v) => v.id === id) ? id : null;
+  };
+  const player = window.Audio ? new Audio() : null;
+  // Phones only let a sound player start by itself after it once played during a tap.
+  const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
+  const unlock = () => {
+    ['pointerup', 'keydown'].forEach((e) => window.removeEventListener(e, unlock, true));
+    if (player && player.paused) { player.src = SILENCE; player.play().catch(() => {}); }
+  };
+  ['pointerup', 'keydown'].forEach((e) => window.addEventListener(e, unlock, true));
+  const saved = new Map(); // address -> promise of a local copy, or null when it did not load
+  function fetchClip(voice, id) {
+    const url = `voices/${voice}/${id}.mp3`;
+    if (!saved.has(url)) {
+      const load = fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject(r.status))).then((b) => URL.createObjectURL(b))
+        .catch(() => { saved.delete(url); return null; });
+      saved.set(url, load);
+      if (saved.size > 60) { // forget the oldest
+        const [old, was] = saved.entries().next().value;
+        saved.delete(old);
+        was.then((u) => u && URL.revokeObjectURL(u));
+      }
+    }
+    return saved.get(url);
+  }
+  /** Plays one recording. Resolves to false when it could not be played, so the device can say the line instead. */
+  async function play(voice, id, me) {
+    const late = new Promise((r) => setTimeout(r, 5000, null)); // a very slow network
+    const src = player && await Promise.race([fetchClip(voice, id), late]);
+    if (me !== telling) return true;
+    if (!src) return false;
+    return new Promise((done) => {
+      player.onended = () => done(true);
+      player.onerror = () => done(false);
+      player.onpause = () => { if (me !== telling) done(true); };
+      player.src = src;
+      player.volume = settings.narratorVolume;
+      player.playbackRate = settings.narratorRate / 0.9; // the recordings are already slow, like the normal setting
+      player.play().catch(() => done(false));
+    });
+  }
+
   let telling = 0; // which narration is current; an older one stops at its next step
   let testing = false;
   let pause = null;
@@ -136,9 +182,29 @@
     telling += 1;
     clearTimeout(pause);
     if (synth) synth.cancel();
+    if (player) player.pause();
   }
-  /** One utterance per sentence, with a breath between: it sounds told, and Chrome cannot cut it off. */
-  function speak(text, isTest = false) {
+  /** Tells the text in the chosen voice. Recorded voices skip player names; the screen shows them. */
+  async function speak(text, isTest = false) {
+    if (!isTest && !settings.narratorOn) return;
+    stopSpeaking();
+    testing = isTest;
+    const me = telling, voice = recorded();
+    if (!voice) return sayAloud(text, isTest);
+    const lines = String(text).split('\n').filter((l) => l.trim()), found = lines.map(clips);
+    found.flat().forEach((id) => id && fetchClip(voice, id)); // load them all now, so there are no gaps
+    for (let i = 0; i < lines.length; i++) {
+      for (const id of found[i] || [null]) {
+        const ok = id && await play(voice, id, me);
+        if (me !== telling || (!isTest && !settings.narratorOn)) return;
+        if (!ok) return sayAloud(lines.slice(i).join('\n'), isTest); // the device tells the rest
+        await new Promise((r) => { pause = setTimeout(r, id === found[i].at(-1) ? 650 : 250); });
+        if (me !== telling) return;
+      }
+    }
+  }
+  /** The device's own voice. One utterance per sentence, with a breath between: it sounds told, and Chrome cannot cut it off. */
+  function sayAloud(text, isTest) {
     if (!synth || (!isTest && !settings.narratorOn)) return;
     stopSpeaking();
     testing = isTest;
@@ -213,14 +279,17 @@
       return { row: field(text, select), fill };
     };
 
-    const voice = dropdown('Narrator voice', 'narratorVoice', 'Storyteller (automatic)', []);
-    const test = el('button', { type: 'button', className: 'ghost k-sound', textContent: 'Test narrator', disabled: !synth });
+    const voice = dropdown('Narrator voice', 'narratorVoice', 'George (British, male)', []);
+    const test = el('button', { type: 'button', className: 'ghost k-sound', textContent: 'Test narrator' });
+    test.addEventListener('click', () => speak('The candle died at midnight. By morning, old Tom lay cold beside the well.', true));
+    offs.push(() => { if (testing) stopSpeaking(); });
+    const recordings = ['m', 'f'].flatMap((sex) => VOICES.filter((v) => v.sex === sex && v.id !== 'bm_george').map((v) => [`rec:${v.id}`, `${v.name} (${v.accent}, ${sex === 'm' ? 'male' : 'female'})`]));
+    voice.fill(recordings);
     if (synth) {
-      const fillVoices = () => voice.fill(synth.getVoices().map((v) => [v.voiceURI, `${v.name} (${v.lang})`]));
+      const fillVoices = () => voice.fill([...recordings, ['device', 'This device, says names (automatic)'], ...synth.getVoices().map((v) => [v.voiceURI, `This device: ${v.name} (${v.lang})`])]);
       fillVoices();
       synth.addEventListener?.('voiceschanged', fillVoices);
-      offs.push(() => { synth.removeEventListener?.('voiceschanged', fillVoices); if (testing) stopSpeaking(); });
-      test.addEventListener('click', () => speak('The candle died at midnight. By morning, old Tom lay cold beside the well.', true));
+      offs.push(() => { synth.removeEventListener?.('voiceschanged', fillVoices); });
     }
 
     const mic = dropdown('Microphone', 'micId', 'Default microphone', []);

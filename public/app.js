@@ -45,14 +45,8 @@
   const pName = (id) => { const p = S.players.find((x) => x.id === id); return p ? p.name : '?'; };
 
   // ------------------------------------------------------------ socket
-  function sayHello() {
-    if (!socket.connected) return;
-    socket.emit('hello', { token: store.token, name: store.name }, (res) => {
-      if (res && res.friendId) WWFriends.setMyId(res.friendId);
-    });
-  }
   socket.on('connect', () => {
-    sayHello();
+    WWAccount.hello();
     checkVersion();
     if (!store.code) return;
     socket.emit('join', { code: store.code, name: store.name, token: store.token, look: WWLook.saved() }, (res) => {
@@ -332,6 +326,12 @@
     <label class="field" for="name">Your name</label>
     <input id="name" type="text" maxlength="16" placeholder="Who enters the forest?" value="${esc(store.name)}" autocomplete="off">`;
 
+  const accountRow = () => {
+    const me = WWAccount.me();
+    return `<div class="account-row"><span>${me ? `Signed in as <b>@${esc(me.username)}</b>` : WWAccount.ready() ? 'Playing as a guest' : 'Connecting…'}</span>
+      <button class="tiny k-friends" data-action="account">${me ? 'Account' : 'Sign in'}</button></div>`;
+  };
+
   function renderHome() {
     if (homeView === 'quit') {
       $app.innerHTML = `<div class="menu3d"><div class="menu-card center">
@@ -359,6 +359,7 @@
       ${title}
       <p class="sub">${urlCode ? `You have been summoned to room <b>${esc(urlCode)}</b>.` : 'Trust no one after dark.'}</p>
       ${nameField()}
+      ${accountRow()}
       <div class="joinrow">
         <input id="code" class="code" type="text" maxlength="4" placeholder="CODE" aria-label="Room code" value="${esc(urlCode)}" autocomplete="off">
         <button class="${urlCode ? 'primary' : ''}" data-action="join">Join</button>
@@ -370,6 +371,7 @@
         <button class="slab" data-action="explore"><span>Explore village</span></button>
         <button class="slab" data-action="friends"><span>Friends</span>${unread ? `<b class="count">${unread}</b>` : ''}</button>
         <button class="slab" data-action="settings"><span>Settings</span></button>
+        <button class="slab" data-action="download"><span>Download the game</span></button>
         <button class="slab" data-action="quit"><span>Quit</span></button>
       </nav>
       <p class="version">Version ${esc(WWVersion.number)} · ${esc(WWVersion.date)}<span role="status" class="${versionBad ? 'warn' : ''}">${esc(versionNote)}</span></p>
@@ -825,7 +827,7 @@
   const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
   function saveName(name) { store.name = name; LS.setItem('ww_name', name); }
   $app.addEventListener('input', (e) => { if (e.target.id === 'name') saveName(e.target.value.trim()); });
-  $app.addEventListener('change', (e) => { if (e.target.id === 'name') sayHello(); });
+  $app.addEventListener('change', (e) => { if (e.target.id === 'name') WWAccount.sayName(); });
 
   function doJoin() {
     const name = val('name');
@@ -833,7 +835,7 @@
     if (!name) return toast('Enter your name first.');
     if (code.length !== 4) return toast('Enter the 4-letter room code.');
     saveName(name);
-    sayHello();
+    WWAccount.sayName();
     send('join', { code, name, token: store.token, look: WWLook.saved() });
   }
 
@@ -887,7 +889,7 @@
         const name = val('name');
         if (!name) return toast('Enter your name first.');
         saveName(name);
-        sayHello();
+        WWAccount.sayName();
         send('create', { name, token: store.token, look: WWLook.saved() });
         break;
       }
@@ -895,10 +897,12 @@
       case 'host': homeView = 'host'; render(); break;
       case 'menu': homeView = 'menu'; render(); break;
       case 'friends': WWFriends.open(); break;
+      case 'account': WWAccount.open(); break;
       case 'returnGame': { const last = WWLink.lastRoom(); if (last) joinRoom(last.code); break; }
       case 'explore': openVillage(); break;
       case 'character': openCharacter(); break;
       case 'settings': WWSettings.open(); break;
+      case 'download': WWGet.open(); break;
       case 'quit': quitGame(); break;
       case 'return': homeView = 'menu'; socket.connect(); render(); break;
       case 'addFriend': WWFriends.addPlayer(id); break;
@@ -968,7 +972,16 @@
     render(); // what was typed stays
     for (const [id, value, focus] of typed) { const n = document.getElementById(id); n.value = value; if (focus) n.focus(); }
   });
-  [WWSettings, WWFriends, WWChat, WWVoice].forEach((m) => m.init(ctx));
+  [WWSettings, WWAccount, WWFriends, WWChat, WWVoice].forEach((m) => m.init(ctx));
+  WWAccount.onChange((me) => {
+    const box = document.getElementById('name');
+    if (me && !store.name && !(box && box.value.trim())) { // a new link: bring the name along
+      saveName(me.name);
+      if (box) box.value = me.name;
+    }
+    const row = document.querySelector('.account-row');
+    if (row) row.outerHTML = accountRow();
+  });
   WWFriends.onChange(() => {
     if (S && S.phase === 'lobby') return render();
     const btn = document.querySelector('.menu [data-action="friends"]');

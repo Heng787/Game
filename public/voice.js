@@ -1,9 +1,15 @@
+/* Voice chat. Players connect straight to each other (WebRTC). Where a network blocks that, the sound for that one player
+ * goes through the game server instead (voicepipe.js). The sender picks one way per player, so nobody is heard twice. */
 (function () {
   'use strict';
   const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
   let ctx, state = null, mic = null, joined = false, joining = false, muted = false, error = null;
   let rejoin = false, gen = 0, micId = '', ac = null, localMeter = null, timer = null;
-  let speaking = [];
+  let speaking = [], shown = '';
+  let listen = null; // why we can only listen
+  let cap = null, capOn = false; // records the mic for the way through the game
+  let pipe = null, loading = null; // can we use that way? null: not known yet
+  const PATIENCE = 5000; // wait this long for a direct connection
   const peers = new Map();
   const listeners = [];
 
@@ -17,20 +23,34 @@
     const me = (state.players || []).find((p) => p.id === state.meId);
     return !(state.phase === 'night' && me && me.alive);
   }
-  function status() { return { joined, muted, canTalk: canTalk(), speaking: speaking.slice(), error }; }
+  /** How we reach one player: 'connected' (directly), 'game', 'connecting' or 'lost'. */
+  function pathOf(p) {
+    if (!p.game) return p.up ? 'connected' : 'connecting';
+    if (pipe === false || p.pipe === false || p.missed > 2) return 'lost';
+    return p.pipe ? 'game' : 'connecting';
+  }
+  /** path: how it goes overall, 'alone' when nobody else is in voice. listen: why we have no mic. tap: the browser wants a tap first. */
+  function status() {
+    const all = [...peers.values()].map((p) => [p.id, pathOf(p)]);
+    const path = !all.length ? 'alone' : ['game', 'connected', 'connecting'].find((w) => all.some((a) => a[1] === w)) || 'lost';
+    return {
+      joined, muted, canTalk: canTalk(), speaking: speaking.slice(), error, listen, path: rejoin ? 'connecting' : path,
+      lost: all.filter((a) => a[1] === 'lost').map((a) => a[0]),
+      tap: joined && (!!ac && ac.state !== 'running' || [...peers.values()].some((p) => p.stuck)),
+    };
+  }
   function changed() {
     const s = status();
+    shown = JSON.stringify(s);
     listeners.forEach((cb) => { try { cb(s); } catch (e) { console.error(e); } });
   }
   function signal(to, data) { ctx.socket.emit('voiceSignal', { to, data }); }
 
   // PRIVACY: the mic goes only to peers listed in sendTo, and never while muted.
-  function wanted(id) {
-    if (!joined || muted || rejoin || !mic || !voiceState().sendTo.includes(id)) return null;
-    return mic.getAudioTracks()[0] || null;
-  }
+  const mayHear = (id) => joined && !muted && !rejoin && !!mic && voiceState().sendTo.includes(id);
+  function wanted(p) { return (!p.game && mayHear(p.id) && mic.getAudioTracks()[0]) || null; }
   function route(p) {
-    p.want = wanted(p.id);
+    p.want = wanted(p);
     if (p.busy || !p.sender || p.current === p.want) return;
     const sender = p.sender, track = p.want;
     p.busy = true;
@@ -46,7 +66,112 @@
       retry(p);
     });
   }
-  function routeAll() { peers.forEach(route); }
+  function routeAll() {
+    peers.forEach(route);
+    const on = !!cap && [...peers.values()].some((p) => p.game && mayHear(p.id));
+    if (on !== capOn && cap) cap.port.postMessage(on);
+    capOn = on;
+  }
+
+  // ------------------------------------------------------------ through the game
+  function loadPipe() {
+    return loading ||= new Promise((ok, no) => {
+      if (window.WWPipe) return ok();
+      const s = document.createElement('script');
+      s.src = 'voicepipe.js';
+      s.onload = ok;
+      s.onerror = no;
+      document.head.append(s);
+    }).then(() => ac && ac.audioWorklet && ac.audioWorklet.addModule('voicepipe.js')).catch((e) => { loading = null; throw e; });
+  }
+  /** Gets the way through the game ready for the current mic. */
+  async function startPipe() {
+    const g = gen, stream = mic;
+    let ok = false;
+    try {
+      if (!ac) throw new Error('no sound in this browser');
+      await loadPipe();
+      if (g !== gen || stream !== mic) return;
+      stopCap();
+      if (mic) {
+        cap = new AudioWorkletNode(ac, 'ww-mic');
+        cap.port.onmessage = (e) => sendFrame(e.data);
+        localMeter.src.connect(cap);
+        cap.connect(ac.destination); // it is silent, but it only runs when connected
+      }
+      ok = true;
+    } catch (e) { console.warn('voice through the game is not possible', e); }
+    if (g !== gen || stream !== mic) return;
+    pipe = ok;
+    peers.forEach((p) => { if (p.game) tellPipe(p, true); });
+    routeAll();
+    changed();
+  }
+  function stopCap() {
+    if (!cap) return;
+    cap.port.onmessage = null;
+    cap.port.postMessage(false);
+    if (localMeter) try { localMeter.src.disconnect(cap); } catch (e) { /* already gone */ }
+    cap.disconnect();
+    cap = null;
+    capOn = false;
+  }
+  function sendFrame(buf) {
+    const to = [...peers.values()].filter((p) => p.game && mayHear(p.id)).map((p) => p.id);
+    if (!to.length || !ctx.socket.connected) return;
+    const t = ctx.socket.io.engine && ctx.socket.io.engine.transport;
+    if (t && t.ws && t.ws.bufferedAmount > 4000) return; // our upload is behind: skip, do not fall further back
+    ctx.socket.volatile.emit('voiceData', to, buf);
+  }
+  function tellPipe(p, ask) { if (pipe !== null) signal(p.id, { pipe, ask }); }
+  /** Changes between direct and through the game when it is time. */
+  function choose(p) {
+    const now = Date.now(), game = !(p.up && p.theirs !== false) && now >= p.gameAt;
+    if (game !== p.game) {
+      p.game = game;
+      p.askedAt = p.missed = 0;
+      routeAll();
+    }
+    if (game && pipe !== null && now - p.askedAt > PATIENCE) { p.askedAt = now; p.missed++; tellPipe(p, true); }
+  }
+
+  const LEAD = 0.12, LATEST = 0.4; // seconds of sound kept waiting: at the start, and at most
+  function onFrame(from, buf) {
+    const p = joined && !rejoin && peers.get(from), pcm = p && ac && window.WWPipe && window.WWPipe.decode(buf);
+    if (!pcm || ac.state !== 'running') return;
+    let o = p.out;
+    if (!o) {
+      const src = ac.createBiquadFilter(), gain = ac.createGain();
+      src.frequency.value = Math.min(7500, ac.sampleRate * 0.45);
+      gain.gain.value = volume();
+      src.connect(gain).connect(ac.destination);
+      o = p.out = { src, gain, meter: meter(src), next: 0, waiting: new Set(), change: window.WWPipe.resampler(window.WWPipe.RATE, ac.sampleRate) };
+    }
+    const rate = ac.sampleRate, now = ac.currentTime * rate, s = [];
+    if (o.next > now + LATEST * rate) { o.waiting.forEach((n) => n.stop()); o.waiting.clear(); o.next = 0; } // too far behind: drop the old sound
+    const fresh = o.next < now;
+    if (fresh) o.next = Math.ceil(now + LEAD * rate);
+    pcm.forEach((x) => o.change(x, (y) => s.push(y)));
+    if (fresh) for (let i = 0; i < 100; i++) s[i] *= i / 100; // no click
+    const b = ac.createBuffer(1, s.length, rate), n = ac.createBufferSource();
+    b.getChannelData(0).set(s);
+    n.buffer = b;
+    n.connect(o.src);
+    n.onended = () => { n.disconnect(); o.waiting.delete(n); };
+    n.start(o.next / rate);
+    o.waiting.add(n);
+    o.next += s.length;
+  }
+  function closeOut(p) {
+    const o = p.out;
+    if (!o) return;
+    o.waiting.forEach((n) => n.stop());
+    o.src.disconnect();
+    o.gain.disconnect();
+    p.out = null;
+  }
+
+  // ------------------------------------------------------------ sound
 
   /** Send thinner sound on a slow connection. */
   const BITRATE = { good: 32000, slow: 20000, bad: 12000 };
@@ -61,10 +186,11 @@
     } catch (e) { /* this browser cannot: keep its own rate */ }
   }
 
-  function meter(stream) {
+  /** Measures a stream or an audio node. */
+  function meter(from) {
     if (!ac) return null;
     try {
-      const src = ac.createMediaStreamSource(stream);
+      const src = from instanceof MediaStream ? ac.createMediaStreamSource(from) : from;
       const an = ac.createAnalyser();
       an.fftSize = 512;
       src.connect(an);
@@ -79,20 +205,24 @@
     return Math.sqrt(sum / m.buf.length) > 0.02;
   }
   function poll() {
+    if (ac && ac.state !== 'running' && navigator.userActivation && navigator.userActivation.isActive) unlock();
     const now = [];
-    peers.forEach((p) => { if (loud(p.meter)) now.push(p.id); });
+    peers.forEach((p) => { choose(p); if (loud(p.meter) || loud(p.out && p.out.meter)) now.push(p.id); });
     const others = voiceState().members.some((id) => id !== state.meId);
     if (!muted && canTalk() && (voiceState().sendTo.length || !others) && loud(localMeter)) now.push(state.meId);
-    if (now.join() !== speaking.join()) { speaking = now; changed(); }
+    speaking = now;
+    if (JSON.stringify(status()) !== shown) changed();
   }
 
-  function play(audio) {
-    const r = audio.play();
-    if (r) r.catch(() => document.addEventListener('click', unlock, { once: true }));
+  function play(p) {
+    const audio = p.audio, r = audio.play();
+    if (r) r.then(() => { p.stuck = false; }, (e) => { if (p.audio === audio && e.name === 'NotAllowedError') p.stuck = true; });
   }
+  /** Browsers start sound only after a tap, and iPhones stop it again after a call. */
   function unlock() {
-    if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
-    peers.forEach((p) => { if (p.audio) play(p.audio); });
+    if (!joined && !joining) return;
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+    peers.forEach((p) => { if (p.audio && p.audio.paused) play(p); });
   }
 
   function reset(p) {
@@ -106,12 +236,16 @@
     if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
     if (p.meter) p.meter.src.disconnect();
     p.pc = p.sender = p.audio = p.meter = p.current = p.want = null;
-    p.busy = p.remote = false;
+    p.busy = p.remote = p.stuck = false;
+    if (p.up && !p.game) p.gameAt = Date.now() + PATIENCE;
+    p.up = false;
+    p.theirs = null; // their side of the connection: true, false, or not told
   }
   function drop(id) {
     const p = peers.get(id);
     if (!p) return;
     reset(p);
+    closeOut(p);
     peers.delete(id);
   }
   function dropAll() { [...peers.keys()].forEach(drop); }
@@ -119,19 +253,28 @@
   function getPeer(id) {
     let p = peers.get(id);
     if (!p) {
-      p = { id, offerer: state.meId < id, ice: [], chain: Promise.resolve(), tries: 0, seen: false, born: Date.now(), n: null };
+      p = { id, offerer: state.meId < id, ice: [], chain: Promise.resolve(), tries: 0, seen: false, born: Date.now(), n: null,
+        up: false, theirs: null, game: false, gameAt: Date.now() + PATIENCE, pipe: null, askedAt: 0, missed: 0 };
       peers.set(id, p);
     }
     return p;
   }
   function retry(p) {
     if (p.retryTimer || peers.get(p.id) !== p) return;
-    const delay = Math.min(15000, 1000 * 2 ** p.tries++);
+    const delay = Math.min(30000, 1000 * 2 ** p.tries++);
     p.retryTimer = setTimeout(() => {
       p.retryTimer = null;
       if (peers.get(p.id) !== p || !joined) return;
       if (p.offerer) offer(p); else signal(p.id, { hello: true });
     }, delay);
+  }
+  /** The direct connection is gone: go through the game, and try again in the background. */
+  function lost(p) {
+    if (p.up) signal(p.id, { n: p.n, up: false });
+    p.up = false;
+    p.gameAt = Math.min(p.gameAt, Date.now());
+    choose(p);
+    retry(p);
   }
   function connect(p, n) {
     reset(p);
@@ -149,15 +292,15 @@
       a.srcObject = stream;
       document.body.append(a);
       p.meter = meter(stream);
-      play(a);
+      play(p);
     };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { p.tries = 0; clearTimeout(p.watch); clearTimeout(p.retryTimer); p.retryTimer = null; thin(p); }
-      else if (s === 'failed') retry(p);
+      if (s === 'connected') { p.tries = 0; clearTimeout(p.watch); clearTimeout(p.retryTimer); p.retryTimer = null; thin(p); p.up = true; signal(p.id, { n, up: true }); choose(p); }
+      else if (s === 'failed') lost(p);
       else if (s === 'disconnected') {
         clearTimeout(p.watch);
-        p.watch = setTimeout(() => retry(p), 5000);
+        p.watch = setTimeout(() => lost(p), 2000);
       }
     };
     return pc;
@@ -185,7 +328,16 @@
   }
   async function handle(p, data) {
     if (peers.get(p.id) !== p) return;
-    if (data.hello) {
+    if ('pipe' in data) {
+      p.pipe = !!data.pipe;
+      p.missed = 0;
+      if (data.ask) tellPipe(p, false);
+    } else if ('up' in data) {
+      if (data.n !== p.n) return;
+      p.theirs = !!data.up;
+      if (!data.up) p.gameAt = Date.now();
+      choose(p);
+    } else if (data.hello) {
       if (p.offerer) await offer(p);
     } else if (data.candidate) {
       p.ice.push(data);
@@ -213,7 +365,7 @@
     }
   }
   function onSignal(msg) {
-    if (!joined || rejoin || !state || !msg || !msg.data || msg.from === state.meId) return;
+    if (!joined || rejoin || !state || !msg || !msg.data || typeof msg.data !== 'object' || msg.from === state.meId) return;
     const p = getPeer(msg.from);
     p.chain = p.chain.then(() => handle(p, msg.data)).catch((e) => { console.warn('voice signal failed', e); retry(p); });
   }
@@ -241,7 +393,8 @@
   }
   function micError(e) {
     const n = e && e.name;
-    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone permission was denied. Allow it in your browser settings and try again.';
+    if (!navigator.mediaDevices) return 'The microphone needs an https link or localhost.';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone permission was denied. Allow it in your browser settings, then join again.';
     if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No microphone found.';
     if (n === 'NotReadableError') return 'Your microphone is busy in another app.';
     return 'Could not start the microphone.';
@@ -263,26 +416,30 @@
 
   async function join() {
     if (joined || joining || !state) return;
-    if (!navigator.mediaDevices || !window.RTCPeerConnection) return fail('Voice needs an https link or localhost');
     joining = true;
     error = null;
     const g = ++gen;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !ac) ac = new AC(); // created inside the click so it may start
-    if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
     changed();
-    let stream;
+    let stream = null, why = null;
     try { stream = await getMic(); }
     catch (e) {
-      if (g === gen) { joining = false; fail(micError(e)); }
-      return;
+      if (g !== gen) return;
+      why = `${micError(e)} You can still listen.`;
+      ctx.toast(why);
     }
-    if (g !== gen || !state) { stream.getTracks().forEach((t) => t.stop()); return; }
+    if (g !== gen || !state) { if (stream) stream.getTracks().forEach((t) => t.stop()); return; }
     mic = stream;
     joining = false;
     joined = true;
     muted = false;
-    localMeter = meter(mic);
+    listen = why;
+    // Without a mic, an iPhone on silent would also silence the others.
+    if (navigator.audioSession) navigator.audioSession.type = mic ? 'auto' : 'playback';
+    localMeter = mic && meter(mic);
+    startPipe();
     timer = setInterval(poll, 150);
     announce();
     sync();
@@ -295,9 +452,11 @@
     joined = joining = rejoin = muted = false;
     clearInterval(timer);
     dropAll();
+    stopCap();
     if (mic) mic.getTracks().forEach((t) => t.stop());
+    if (navigator.audioSession) navigator.audioSession.type = 'auto';
     if (localMeter) localMeter.src.disconnect();
-    mic = localMeter = null;
+    mic = localMeter = pipe = listen = null;
     speaking = [];
     error = null;
     if (was && ctx.socket.connected) ctx.socket.emit('voiceLeave', {});
@@ -311,7 +470,7 @@
   }
 
   async function onSettings() {
-    peers.forEach((p) => { if (p.audio) p.audio.volume = volume(); });
+    peers.forEach((p) => { if (p.audio) p.audio.volume = volume(); if (p.out) p.out.gain.gain.value = volume(); });
     if (!joined || (settings().micId || '') === micId) return;
     const g = gen;
     let stream;
@@ -319,21 +478,29 @@
     catch (e) { if (g === gen) fail(micError(e)); return; }
     if (g !== gen || !joined || (settings().micId || '') !== micId) { stream.getTracks().forEach((t) => t.stop()); return; }
     const old = mic;
+    stopCap();
     mic = stream;
     if (localMeter) localMeter.src.disconnect();
     localMeter = meter(mic);
+    listen = null;
+    if (navigator.audioSession) navigator.audioSession.type = 'auto';
     routeAll();
-    old.getTracks().forEach((t) => t.stop());
+    startPipe();
+    if (old) old.getTracks().forEach((t) => t.stop());
   }
 
   window.WWVoice = {
     init(c) {
       ctx = c;
       ctx.socket.on('voiceSignal', onSignal);
+      ctx.socket.on('voiceData', onFrame);
+      ['click', 'touchend', 'keydown'].forEach((ev) => document.addEventListener(ev, unlock, true));
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) unlock(); });
       ctx.socket.on('disconnect', () => {
         if (!joined) return;
         rejoin = true;
         dropAll();
+        routeAll();
         speaking = [];
         changed();
       });

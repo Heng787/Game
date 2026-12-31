@@ -13,6 +13,7 @@ const { Server } = require('socket.io');
 const Look = require('./public/avatar/look.js');
 const R = require('./public/roles.js');
 const Game = require('./game.js');
+const createFriends = require('./friends.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const MIN_PLAYERS = Number(process.env.MIN_PLAYERS) || 4;
@@ -21,7 +22,9 @@ const MAX_PLAYERS = 20;
 const TIME_SCALE = Number(process.env.TIME_SCALE) || 1;
 
 const app = express();
+require('./download.js')(app, __dirname); // GET /download: the game as a ZIP
 app.use(require('compression')()); // about 4 times less to download for friends
+app.use('/voices', express.static(path.join(__dirname, 'public', 'voices'), { maxAge: '7d' })); // the narrator's recordings
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules', 'three', 'build'), { maxAge: '7d' }));
 app.get('/health', (_req, res) => res.send('ok'));
@@ -41,10 +44,10 @@ const io = new Server(server, {
 });
 
 // ---------------------------------------------------------------- constants
+const VOICE_BYTES = require('./public/voicepipe.js').BYTES;
 const DURATIONS = { reveal: 20, announce: 8, hanging: 14, hunter: 30, quickEnd: 3 };
 
 const rooms = new Map();
-const online = new Map(); // friendId -> Set of sockets
 
 // ---------------------------------------------------------------- helpers
 function makeCode() {
@@ -72,13 +75,6 @@ function cleanWalk(w) {
   return [lim(x, -400, 400), lim(y, -20, 120), lim(z, -400, 400), lim(turn % (Math.PI * 2), -7, 7), lim(speed, 0, 8), flags & 3, lim(seat, 0, 99, 1)];
 }
 
-/** Public friend code for a device. One-way, so it never exposes the secret token. */
-function friendIdOf(token) {
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const h = crypto.createHash('sha256').update(`friend:${token}`).digest();
-  const c = Array.from(h.subarray(0, 8), (b) => abc[b % 32]).join('');
-  return `${c.slice(0, 4)}-${c.slice(4)}`;
-}
 const getP = (room, id) => room.players.find((p) => p.id === id);
 const isToken = (t) => typeof t === 'string' && t.length >= 16 && t.length <= 100;
 const reply = (cb, error) => { if (typeof cb === 'function') cb(error ? { error } : { ok: true }); };
@@ -472,7 +468,7 @@ function viewFor(room, me) {
     alive: p.alive,
     connected: p.connected,
     walking: !!p.walk,
-    friendId: (p.friendId ||= friendIdOf(p.token)),
+    friendId: friends.idOf(p), // null for a guest
     role: inGame && (p.id === me.id || seeAll || g.revealed.has(p.id) ||
       (!p.alive && room.settings.revealOnDeath)) ? p.role : null,
     // For the death scene. The news already says how they died; a werewolf only shows when roles are revealed on death.
@@ -539,6 +535,7 @@ function broadcast(room) {
 }
 
 // ---------------------------------------------------------------- sockets
+const friends = createFriends({ io, getP, broadcast, cleanName, cleanText });
 io.on('connection', (socket) => {
   // An empty message must never reach a handler as null: reading from it would stop the whole server.
   socket.use((packet, next) => {
@@ -551,7 +548,6 @@ io.on('connection', (socket) => {
     return p ? { room, p } : {};
   };
   const isHost = (room, p) => room.hostId === p.id;
-  let self = null; // { id, name } once this device has said hello
 
   const buckets = {};
   /** Simple flood guard: at most `max` events of this kind per 5 seconds. */
@@ -668,7 +664,6 @@ io.on('connection', (socket) => {
     endClaim(c);
     c.leave(); // whatever other room the claimer was in
     c.p.token = c.token; // the old device can no longer use this seat
-    c.p.friendId = null;
     c.socket.emit('claimed', { code: c.room.code });
     takeSeat(c.room, c.p, c.socket, c.look);
     reply(cb);
@@ -848,69 +843,23 @@ io.on('connection', (socket) => {
     io.to(t.socketId).emit('voiceSignal', { from: p.id, data });
     reply(cb);
   });
-
-  // ---------------------------------------------------------- friends
-  function goOffline() {
-    const set = self && online.get(self.id);
-    if (!set) return;
-    set.delete(socket);
-    if (!set.size) online.delete(self.id);
-  }
-  socket.on('hello', ({ token, name } = {}, cb) => {
-    if (typeof cb !== 'function') return;
-    token = String(token || '');
-    if (token.length < 16) return cb({ error: 'Bad device token.' });
-    goOffline();
-    self = { id: friendIdOf(token), name: cleanName(name) || 'Someone' };
-    if (!online.has(self.id)) online.set(self.id, new Set());
-    online.get(self.id).add(socket);
-    cb({ ok: true, friendId: self.id });
-  });
-
-  /** Relay an event to every open tab of a friend. Returns an error text or null. */
-  function sendToFriend(to, event, data) {
-    if (!self) return 'Not connected yet. Try again.';
-    if (to === self.id) return "That's your own code.";
-    if (tooFast('friends', 10)) return 'Slow down a little.';
-    const set = online.get(String(to || ''));
-    if (!set) return 'They are not online right now.';
-    for (const s of set) s.emit(event, { from: self, ...data });
-    return null;
-  }
-  socket.on('friendRequest', ({ to, playerId } = {}, cb) => {
-    const { room } = ctx();
-    const target = playerId && room && getP(room, playerId);
-    if (target) to = friendIdOf(target.token);
-    const err = sendToFriend(to, 'friendRequest');
-    if (typeof cb !== 'function') return;
-    if (err) return cb({ error: err });
-    const [first] = online.get(to);
-    cb({ ok: true, to: { id: to, name: target ? target.name : first.friendName() } });
-  });
-  socket.friendName = () => (self ? self.name : 'Someone');
-  socket.on('friendAccept', ({ to } = {}, cb) => reply(cb, sendToFriend(to, 'friendAccepted')));
-  socket.on('friendInvite', ({ to } = {}, cb) => {
-    const { room } = ctx();
-    if (!room || room.phase !== 'lobby') return reply(cb, 'Open a room first, then invite.');
-    reply(cb, sendToFriend(to, 'friendInvite', { code: room.code }));
-  });
-  socket.on('dm', ({ to, text } = {}, cb) => {
-    text = cleanText(text);
-    if (!text) return reply(cb, 'Type a message first.');
-    reply(cb, sendToFriend(to, 'dm', { text, at: Date.now() }));
-  });
-  socket.on('presence', ({ ids } = {}, cb) => {
-    if (typeof cb !== 'function') return;
-    const res = {};
-    for (const id of Array.isArray(ids) ? ids.slice(0, 200) : []) {
-      const set = online.get(String(id));
-      if (set) res[id] = { inRoom: [...set].some((s) => !!s.data.code) };
+  // Sound for players who cannot be reached directly. Who may hear it is decided here again for every packet.
+  socket.on('voiceData', (to, data) => {
+    if (tooFast('voiceData', 200) || !Array.isArray(to) || to.length > MAX_PLAYERS || !Buffer.isBuffer(data) || data.length !== VOICE_BYTES) return;
+    const { room, p } = ctx();
+    if (!room) return;
+    for (const id of voiceTargets(room, p)) {
+      const s = to.includes(id) && io.sockets.sockets.get(getP(room, id).socketId);
+      // Like volatile, but with room for a few packets: volatile also loses sound when two people talk at once.
+      if (s && s.conn.writeBuffer.length < 12) s.emit('voiceData', p.id, data);
     }
-    cb({ ok: true, online: res });
   });
+
+  // ---------------------------------------------------------- accounts & friends
+  friends.connect(socket, { ctx, tooFast });
 
   socket.on('disconnect', () => {
-    goOffline();
+    friends.leave(socket);
     dropClaim();
     const { room, p } = ctx();
     if (!room) return;

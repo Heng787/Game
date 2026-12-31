@@ -123,17 +123,22 @@
     const V = window.WWVoice;
     const s = V ? V.status() : { joined: false, muted: false, canTalk: false, speaking: [], error: null };
     ui.join.hidden = !V || s.joined;
-    ui.mute.hidden = ui.leave.hidden = !s.joined;
+    ui.leave.hidden = !s.joined;
+    ui.mute.hidden = !s.joined || !!s.listen;
     ui.mute.textContent = s.muted ? 'Unmute' : 'Mute';
     ui.mute.setAttribute('aria-pressed', String(!!s.muted));
+    const players = (state && state.players) || [];
     let text = s.error || '';
     if (!text && s.joined) {
-      if (!s.canTalk) text = 'Night: the living are muted';
+      if (s.tap) text = 'Tap here to hear the others';
+      else if (s.listen) text = s.listen;
+      else if (!s.canTalk) text = 'Night: the living are muted';
       else if (s.muted) text = 'You are muted';
-      else text = 'In voice chat';
+      else text = { alone: 'In voice chat. Nobody else has joined yet.', connecting: 'Connecting…', game: 'In voice chat, through the game', lost: 'Voice is not working' }[s.path] || 'In voice chat';
+      const lost = (s.lost || []).map((id) => players.find((q) => q.id === id)).filter(Boolean).map((p) => p.name);
+      if (lost.length) text += `${/[.…]$/.test(text) ? '' : '.'} Cannot reach ${lost.join(', ')}.`;
     } else if (!text) text = V ? 'Voice chat is off' : 'Voice chat unavailable';
     if (ui.vstatus.textContent !== text) ui.vstatus.textContent = text;
-    const players = (state && state.players) || [];
     const names = (s.speaking || []).map((id) => {
       if (state && id === state.meId) return 'You';
       const p = players.find((q) => q.id === id);

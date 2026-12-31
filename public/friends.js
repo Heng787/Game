@@ -1,54 +1,33 @@
-/* Friends: saved on this device. Friend requests, presence, invites and direct messages. */
+/* Friends: requests, presence, invites and direct messages. The lists are kept with your account on the server. */
 (() => {
   'use strict';
-  const ID = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const nameOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 24) : 'Unknown');
   const read = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
-  function people(v) {
-    const seen = new Set();
-    return (Array.isArray(v) ? v : [])
-      .filter((p) => isObj(p) && ID.test(p.id) && !seen.has(p.id) && seen.add(p.id))
-      .map((p) => ({ id: p.id, name: nameOf(p.name) }));
-  }
-
-  let friends = people(read('ww_friends'));
-  const saved = read('ww_social');
-  const social = isObj(saved) ? saved : {};
-  let outgoing = people(social.out);
-  let incoming = people(social.in);
-  let recent = (Array.isArray(social.recent) ? social.recent : [])
+  let friends = []; // { id, name, username, online, inRoom, unread }
+  let incoming = [];
+  let outgoing = [];
+  const saved = read('ww_recent');
+  let recent = (Array.isArray(saved) ? saved : [])
     .filter((p) => isObj(p) && typeof p.id === 'string' && typeof p.name === 'string')
     .map((p) => ({ id: p.id, name: nameOf(p.name) })).slice(0, 20);
-  const dms = {};
-  const unreadBy = {};
-  friends.forEach(({ id }) => {
-    const list = isObj(social.dms) && Array.isArray(social.dms[id]) ? social.dms[id] : [];
-    dms[id] = list.filter((m) => isObj(m) && typeof m.text === 'string')
-      .map((m) => ({ me: m.me === true, text: m.text.slice(0, 200), at: Number(m.at) || 0 })).slice(-50);
-    const n = isObj(social.unread) ? social.unread[id] : 0;
-    if (Number.isInteger(n) && n > 0) unreadBy[id] = n;
-  });
 
   let ctx = null;
   let state = null;
-  let myId = '';
-  let online = {};
   let view = null; // set while the window is open
   const listeners = [];
   let lastSig = '';
 
   const friend = (id) => friends.find((f) => f.id === id);
-  const unread = () => incoming.length + Object.values(unreadBy).reduce((a, b) => a + b, 0);
-  const signature = () => JSON.stringify([unread(), friends]);
+  const unread = () => incoming.length + friends.reduce((n, f) => n + f.unread, 0);
+  const signature = () => JSON.stringify([unread(), friends.map((f) => f.id)]);
+  /** "Anna (@anna_92)", or only "@anna" when both are the same. */
+  const full = (p) => (same(p.name, p.username) ? `@${p.username}` : `${p.name} (@${p.username})`);
   lastSig = signature();
 
-  function commit() {
-    try {
-      localStorage.setItem('ww_friends', JSON.stringify(friends));
-      localStorage.setItem('ww_social', JSON.stringify({ out: outgoing, in: incoming, recent, dms, unread: unreadBy }));
-    } catch { /* keep in memory */ }
+  function changed() {
     render();
     const sig = signature();
     if (sig !== lastSig) {
@@ -64,115 +43,80 @@
     });
   }
 
-  function rename(from) {
-    const f = friend(from.id);
-    if (f && typeof from.name === 'string' && from.name.trim()) f.name = nameOf(from.name);
+  /** The server sends all lists at once whenever something changed. */
+  function setLists(d) {
+    if (!isObj(d) || !Array.isArray(d.friends)) return;
+    ({ friends, incoming, outgoing } = d);
+    for (const key of [...cards.keys()]) { // a request answered on another device, or taken back
+      if (key.startsWith('req:') && !incoming.some((p) => 'req:' + p.id === key)) dismiss(key);
+    }
+    changed();
   }
 
-  function addFriend(p) {
-    if (friend(p.id)) rename(p);
-    else friends.push({ id: p.id, name: nameOf(p.name) });
-    dms[p.id] = dms[p.id] || [];
-    outgoing = outgoing.filter((x) => x.id !== p.id);
-    incoming = incoming.filter((x) => x.id !== p.id);
-    dismiss('req:' + p.id);
-    commit();
+  /** Signed in, signed out, or connected again. */
+  function onAccount(me, data) {
+    if (!me) {
+      setLists({ friends: [], incoming: [], outgoing: [] });
+      [...cards.keys()].forEach(dismiss);
+      if (view) { showList(); render(); }
+      return;
+    }
+    if (view && !view.dmWith) showList();
+    setLists(data.lists);
+    incoming.slice(0, 3).forEach(ask);
+    const news = (data.news || []).map(nameOf), count = friends.reduce((n, f) => n + f.unread, 0);
+    if (news.length) ctx.toast(news.length === 1 ? `${news[0]} accepted your friend request.` : `${news.length} players accepted your friend request.`);
+    else if (count && !view) ctx.toast(count === 1 ? 'You have a new message.' : `You have ${count} new messages.`);
+    if (view?.dmWith) loadDm(view.dmWith);
   }
 
-  function accept(p) {
-    send('friendAccept', { to: p.id }, (res) => {
-      if (res) { addFriend(p); ctx.toast(`${p.name} is now your friend.`); }
-    });
-  }
+  const accept = (p) => send('friendAccept', { id: p.id }, (res) => res && ctx.toast(`${p.name} is now your friend.`));
+  const decline = (id) => send('friendDecline', { id });
 
-  function decline(id) {
-    incoming = incoming.filter((x) => x.id !== id);
-    dismiss('req:' + id);
-    commit();
+  function needAccount() {
+    if (WWAccount.me()) return false;
+    ctx.toast('You need an account to add friends.');
+    WWAccount.open('signup');
+    return true;
   }
-
-  function sent(to) {
-    if (!isObj(to) || !ID.test(to.id) || friend(to.id)) return;
-    outgoing = [...outgoing.filter((x) => x.id !== to.id), { id: to.id, name: nameOf(to.name) }];
-    commit();
-  }
-
-  function addPlayer(playerId) {
-    if (!ctx) return;
-    send('friendRequest', { playerId }, (res) => {
+  function request(payload, done) {
+    if (!ctx || needAccount()) return;
+    send('friendRequest', payload, (res) => {
       if (!res) return;
-      sent(res.to);
-      ctx.toast('Friend request sent.');
+      if (done) done();
+      ctx.toast(res.friends ? `${res.to.name} is now your friend.` : 'Friend request sent.');
     });
   }
-
-  function addByCode(raw, done) {
-    const flat = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const id = `${flat.slice(0, 4)}-${flat.slice(4)}`;
-    if (flat.length !== 8) return ctx.toast('A friend code looks like ABCD-EFGH.');
-    if (id === myId) return ctx.toast('That is your own code.');
-    if (friend(id)) return ctx.toast('Already in your friends list.');
-    const waiting = incoming.find((x) => x.id === id);
-    if (waiting) { done(); return accept(waiting); }
-    const had = outgoing.some((x) => x.id === id);
-    if (!had) outgoing.push({ id, name: 'Unknown' });
-    send('friendRequest', { to: id }, (res) => {
-      if (!res) {
-        if (!had) outgoing = outgoing.filter((x) => x.id !== id);
-        return commit();
-      }
-      done();
-      if (outgoing.some((x) => x.id === id)) sent(res.to);
-      ctx.toast('Friend request sent.');
-    });
-  }
+  const addPlayer = (playerId) => request({ playerId });
 
   /* ---------- incoming events ---------- */
-  const valid = (e) => isObj(e) && isObj(e.from) && ID.test(e.from.id);
-
-  function onRequest(e) {
-    if (!valid(e)) return;
-    const p = { id: e.from.id, name: nameOf(e.from.name) };
-    if (p.id === myId) return;
-    if (friend(p.id) || outgoing.some((x) => x.id === p.id)) {
-      addFriend(p);
-      return send('friendAccept', { to: p.id });
-    }
-    incoming = [...incoming.filter((x) => x.id !== p.id), p].slice(-20);
-    commit();
-    prompt('req:' + p.id, `${p.name} wants to be your friend.`, 'Accept', () => accept(p), 'Decline', () => decline(p.id));
+  function ask(p) {
+    prompt('req:' + p.id, `${full(p)} wants to be your friend.`, 'Accept', () => accept(p), 'Decline', () => decline(p.id));
   }
-
-  function onAccepted(e) {
-    if (!valid(e) || !outgoing.some((x) => x.id === e.from.id)) return;
-    addFriend(e.from);
-    ctx.toast(`${nameOf(e.from.name)} accepted your friend request.`);
-  }
-
   function onInvite(e) {
-    if (!valid(e) || !friend(e.from.id) || typeof e.code !== 'string' || !e.code || e.code.length > 12) return;
-    rename(e.from);
-    commit();
-    prompt('inv:' + e.from.id, `${friend(e.from.id).name} invites you to room ${e.code}.`, 'Join', () => {
+    if (!isObj(e) || !friend(e.from?.id) || typeof e.code !== 'string') return;
+    prompt('inv:' + e.from.id, `${nameOf(e.from.name)} invites you to room ${e.code}.`, 'Join', () => {
       view?.modal.close();
       ctx.joinRoom(e.code);
     }, 'Dismiss', () => {});
   }
-
-  function pushDm(id, msg) {
-    dms[id] = [...(dms[id] || []), msg].slice(-50);
-  }
-
   function onDm(e) {
-    if (!valid(e) || !friend(e.from.id) || typeof e.text !== 'string') return;
-    const id = e.from.id;
-    rename(e.from);
-    pushDm(id, { me: false, text: e.text.slice(0, 200), at: Number(e.at) || Date.now() });
-    if (view?.dmWith !== id) {
-      unreadBy[id] = (unreadBy[id] || 0) + 1;
-      ctx.toast(`New message from ${friend(id).name}`);
-    }
-    commit();
+    if (!isObj(e) || !friend(e.with?.id) || typeof e.text !== 'string') return;
+    if (view?.dmWith === e.with.id) {
+      pushDm(e);
+      if (!e.me) ctx.socket.emit('dmRead', { id: e.with.id });
+    } else if (!e.me) ctx.toast(`New message from ${nameOf(e.with.name)}`);
+  }
+  function pushDm({ me, text, at }) {
+    view.dms = [...(view.dms || []), { me, text, at }].slice(-50);
+    render();
+  }
+  function loadDm(id) {
+    send('dmHistory', { id }, (res) => {
+      if (!res || view?.dmWith !== id) return;
+      view.dms = res.messages;
+      render();
+    });
   }
 
   /* ---------- prompt cards ---------- */
@@ -236,34 +180,29 @@
       el('div', { className: 'ww-who' }, el('span', { className: 'ww-dot', ariaHidden: 'true' }),
         el('strong'), el('span', { className: 'ww-status muted small' })),
       el('div', { className: 'ww-actions' },
-        button('Invite', 'ww-invite k-invite', () => send('friendInvite', { to: id }, (res) => res && ctx.toast('Invite sent.'))),
+        button('Invite', 'ww-invite k-invite', () => send('friendInvite', { id }, (res) => res && ctx.toast('Invite sent.'))),
         button('Chat', 'ww-chatbtn k-chat', () => showDm(id)),
         button('Remove', 'danger k-danger', async () => {
           const name = friend(id)?.name || 'this friend';
-          if (!(await WWModal.ask({ title: 'Remove friend?', text: `${name} will be removed from your friends, and your chat with them is deleted.`, yes: 'Remove', no: 'Keep' }))) return;
-          friends = friends.filter((f) => f.id !== id);
-          delete dms[id];
-          delete unreadBy[id];
+          if (!(await WWModal.ask({ title: 'Remove friend?', text: `You and ${name} will no longer be friends. Your chat is deleted for both of you.`, yes: 'Remove', no: 'Keep' }))) return;
           dismiss('inv:' + id);
-          commit();
+          send('friendRemove', { id });
         })),
       el('p', { className: 'ww-hint muted small' }));
     return row;
   }
 
   function updateFriend(row, f) {
-    const p = online[f.id];
-    const status = p ? (p.inRoom ? 'in a room' : 'online') : 'offline';
-    row.querySelector('strong').textContent = f.name;
+    const status = f.online ? (f.inRoom ? 'in a room' : 'online') : 'offline';
+    row.querySelector('strong').textContent = full(f);
     row.querySelector('.ww-status').textContent = status;
-    row.querySelector('.ww-dot').className = `ww-dot ${p ? (p.inRoom ? 'busy' : 'on') : ''}`;
-    const why = !inLobby() ? 'To invite, be in a room that is still in the lobby.' : !p ? 'You can invite them when they are online.' : '';
+    row.querySelector('.ww-dot').className = `ww-dot ${f.online ? (f.inRoom ? 'busy' : 'on') : ''}`;
+    const why = !inLobby() ? 'To invite, be in a room that is still in the lobby.' : !f.online ? 'You can invite them when they are online.' : '';
     const invite = row.querySelector('.ww-invite');
     invite.disabled = !!why;
     invite.title = why;
     row.querySelector('.ww-hint').textContent = why;
-    const n = unreadBy[f.id];
-    row.querySelector('.ww-chatbtn').textContent = n ? `Chat (${n} new)` : 'Chat';
+    row.querySelector('.ww-chatbtn').textContent = f.unread ? `Chat (${f.unread} new)` : 'Chat';
   }
 
   function render() {
@@ -273,16 +212,21 @@
     if (view.dmWith && !friend(view.dmWith)) showList();
     if (view.dmWith) renderDm();
     else {
-      view.code.textContent = myId || 'Connecting…';
-      view.copy.disabled = !myId;
-      view.reqBox.hidden = !incoming.length;
-      rows(view.requests, incoming, (p) => p.id, (p) => el('div', { className: 'ww-person' },
-        el('strong'),
-        el('div', { className: 'ww-actions' },
-          button('Accept', 'primary k-ok', () => accept(incoming.find((x) => x.id === p.id) || p)),
-          button('Decline', 'ghost k-danger', () => decline(p.id)))),
-      (row, p) => { row.querySelector('strong').textContent = `${p.name} (${p.id})`; });
-      rows(view.list, friends, (f) => f.id, friendRow, updateFriend, 'No friends yet. Share your code or add theirs.');
+      const me = WWAccount.me();
+      if (me) {
+        view.reqBox.hidden = !incoming.length;
+        view.outBox.hidden = !outgoing.length;
+        rows(view.requests, incoming, (p) => p.id, (p) => el('div', { className: 'ww-person' },
+          el('strong'),
+          el('div', { className: 'ww-actions' },
+            button('Accept', 'primary k-ok', () => accept(incoming.find((x) => x.id === p.id) || p)),
+            button('Decline', 'ghost k-danger', () => decline(p.id)))),
+        (row, p) => { row.querySelector('strong').textContent = full(p); });
+        rows(view.outgoing, outgoing, (p) => p.id, (p) => el('div', { className: 'ww-person' },
+          el('strong'), button('Cancel', 'ghost k-back', () => send('friendRemove', { id: p.id }))),
+        (row, p) => { row.querySelector('strong').textContent = full(p); });
+        rows(view.list, friends, (f) => f.id, friendRow, updateFriend, 'No friends yet. Add them by username, or in a room.');
+      }
       rows(view.recent, recent, (p) => p.id + p.name, (p) => el('div', { className: 'ww-person' },
         el('strong', { textContent: p.name }),
         button('Add', 'ghost k-addfriend', () => addPlayer(p.id))),
@@ -302,21 +246,21 @@
   function renderDm() {
     const f = friend(view.dmWith);
     view.dmName.textContent = f.name;
-    view.dmStatus.textContent = online[f.id] ? 'online' : 'offline';
-    const list = dms[f.id] || [];
-    const sig = JSON.stringify([f.name, list]);
+    view.dmStatus.textContent = f.online ? 'online' : 'offline';
+    const list = view.dms || [];
+    const sig = JSON.stringify([f.name, view.dms]);
     if (sig === view.dmSig) return;
     view.dmSig = sig;
     view.messages.replaceChildren(...(list.length ? list.map((m) => el('p', { className: m.me ? 'ww-msg me' : 'ww-msg' },
       el('strong', { textContent: m.me ? 'You: ' : f.name + ': ' }), m.text))
-      : [el('p', { className: 'muted', textContent: 'No messages yet.' })]));
+      : [el('p', { className: 'muted', textContent: view.dms ? 'No messages yet.' : 'Loading…' })]));
     view.messages.scrollTop = view.messages.scrollHeight;
   }
 
   function showDm(id) {
     view.dmWith = id;
     view.dmSig = '';
-    delete unreadBy[id];
+    view.dms = null;
     const input = el('input', { type: 'text', maxLength: 200, autocomplete: 'off', placeholder: 'Message…' });
     input.setAttribute('aria-label', 'Message');
     const go = el('button', { type: 'submit', className: 'primary k-send', textContent: 'Send' });
@@ -327,13 +271,12 @@
       if (!text || go.disabled) return;
       go.disabled = true;
       const timer = setTimeout(() => { go.disabled = false; }, 5000);
-      send('dm', { to: id, text }, (res) => {
+      send('dm', { id, text }, (res) => {
         clearTimeout(timer);
         go.disabled = false;
-        if (!res || !friend(id)) return;
+        if (!res) return;
         if (input.value.trim() === text) input.value = '';
-        pushDm(id, { me: true, text, at: Date.now() });
-        commit();
+        if (view?.dmWith === id) pushDm({ me: true, text, at: res.at });
       });
     });
     view.dmName = el('h3');
@@ -341,49 +284,52 @@
     view.messages = el('div', { className: 'ww-messages' });
     view.messages.setAttribute('role', 'log');
     view.body.replaceChildren(
-      el('div', { className: 'ww-dm-head' }, button('← Back', 'ghost k-back', () => { showList(); render(); view.modal.el.focus(); }), view.dmName, view.dmStatus),
+      el('div', { className: 'ww-dm-head' }, button('Back', 'ghost k-back', () => { showList(); render(); view.modal.el.focus(); }), view.dmName, view.dmStatus),
       view.messages, form,
-      el('p', { className: 'muted small', textContent: 'Messages only arrive while you are both online.' }));
-    commit();
+      el('p', { className: 'muted small', textContent: 'Friends who are offline get your message when they sign in. The last 50 are kept.' }));
+    render();
+    loadDm(id);
     input.focus();
   }
 
   function showList() {
     view.dmWith = null;
-    const code = el('code', { className: 'ww-code' });
-    const copy = button('Copy', 'ghost k-invite', () => {
-      const fail = () => ctx.toast('Could not copy. Select the code and copy it by hand.');
-      if (!navigator.clipboard) return fail();
-      navigator.clipboard.writeText(myId).then(() => ctx.toast('Code copied.'), fail);
-    });
-    const input = el('input', { type: 'text', id: 'wf-code', maxLength: 12, autocomplete: 'off', placeholder: 'ABCD-EFGH' });
-    input.setAttribute('autocapitalize', 'characters');
+    const me = WWAccount.me();
+    const section = (title, ...kids) => el('section', { className: 'ww-section' }, el('h3', { textContent: title }), ...kids);
+    view.recent = el('div');
+    const met = section('Recently played with', view.recent);
+    if (!me) {
+      view.body.replaceChildren(
+        section('Keep your friends',
+          el('p', { textContent: 'Friends need an account. It keeps your list and messages, also when the link to the game changes. You can still play as a guest.' }),
+          el('p', { className: 'muted small', textContent: "The account is kept on this host's PC and works in this host's game. No email needed." }),
+          el('div', { className: 'wa-more' },
+            button('Create account', 'primary k-addfriend', () => WWAccount.open('signup')),
+            button('Sign in', 'k-ok', () => WWAccount.open('signin')))),
+        met);
+      return;
+    }
+    const input = el('input', { type: 'text', id: 'wf-name', maxLength: 17, autocomplete: 'off', spellcheck: false, placeholder: 'Username' });
+    input.setAttribute('autocapitalize', 'none');
     const form = el('form', { className: 'ww-inline' }, input, el('button', { type: 'submit', className: 'primary k-addfriend', textContent: 'Add' }));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (input.value.trim()) addByCode(input.value, () => { input.value = ''; });
+      if (input.value.trim()) request({ username: input.value.trim() }, () => { input.value = ''; });
     });
-    const requests = el('div');
-    const list = el('div');
-    const recentBox = el('div');
-    const section = (title, ...kids) => el('section', { className: 'ww-section' }, el('h3', { textContent: title }), ...kids);
-    const reqBox = section('Friend requests', requests);
-    Object.assign(view, { code, copy, requests, reqBox, list, recent: recentBox });
+    const requests = el('div'), out = el('div'), list = el('div');
+    const reqBox = section('Friend requests', requests), outBox = section('Waiting for an answer', out);
+    Object.assign(view, { requests, reqBox, outgoing: out, outBox, list });
     view.body.replaceChildren(
-      section('My friend code', el('div', { className: 'ww-inline' }, code, copy)),
-      section('Add a friend', el('label', { htmlFor: 'wf-code', textContent: "Friend's code" }), form),
+      section('My username', el('div', { className: 'ww-inline' }, el('code', { className: 'ww-code wa-name', textContent: me.username }), button('Account', 'ghost k-settings', () => WWAccount.open()))),
+      section('Add a friend', el('label', { htmlFor: 'wf-name', textContent: "Friend's username" }), form),
       reqBox,
       section('Friends', list),
-      section('Recently played with', recentBox));
+      outBox, met);
   }
 
+  /** Who is online changes without news from the server, so ask now and then. */
   function poll() {
-    if (!ctx || !friends.length) return;
-    ctx.socket.emit('presence', { ids: friends.map((f) => f.id) }, (res) => {
-      if (!res || !isObj(res.online)) return;
-      online = res.online;
-      render();
-    });
+    if (ctx && WWAccount.me() && ctx.socket.connected) ctx.socket.emit('friendList', {}, setLists);
   }
 
   function open() {
@@ -406,10 +352,12 @@
   function init(context) {
     ctx = context;
     const s = ctx.socket;
-    s.on('friendRequest', onRequest);
-    s.on('friendAccepted', onAccepted);
+    s.on('friendList', setLists);
+    s.on('friendRequest', (e) => { if (isObj(e?.from)) ask(e.from); });
+    s.on('friendAccepted', (e) => ctx.toast(`${nameOf(e?.from?.name)} accepted your friend request.`));
     s.on('friendInvite', onInvite);
     s.on('dm', onDm);
+    WWAccount.onChange(onAccount);
   }
 
   function onState(next) {
@@ -419,12 +367,12 @@
     if (!fresh.length) return render();
     const added = fresh.map((p) => ({ id: String(p.id), name: nameOf(p.name) }));
     recent = [...added, ...recent.filter((r) => !added.some((a) => a.name === r.name))].slice(0, 20);
-    commit();
+    try { localStorage.setItem('ww_recent', JSON.stringify(recent)); } catch { /* keep in memory */ }
+    render();
   }
 
   window.WWFriends = {
     init, onState, open, addPlayer, unread, answer,
-    setMyId(id) { myId = String(id || ''); render(); },
     list: () => friends.map((f) => ({ ...f })),
     isFriend: (id) => !!friend(id),
     onChange: (cb) => { listeners.push(cb); },

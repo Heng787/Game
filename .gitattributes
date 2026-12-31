@@ -1,2 +1,2 @@
-*.bat text eol=crlf
-*.ico binary
+# Windows needs its own line endings in .bat files
+*.bat -text

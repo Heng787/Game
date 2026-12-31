@@ -21,6 +21,7 @@
     link: '<path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/>',
     village: '<path d="M12 3l6 8h-3l5 7H4l5-7H6zM12 18v4"/>',
     character: '<path d="M4 4c5 2 11 2 16 0v7c0 6-4 9-8 10-4-1-8-4-8-10z"/><path d="M7.500 11h2.500M14 11h2.500M10 16h4"/>',
+    download: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="7"/>',
     ok: '<path d="M4 13l5 5L20 6"/>',
     danger: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
@@ -51,7 +52,7 @@
 
   const ACTIONS = {
     return: 'link', returnGame: 'link', create: 'start', start: 'start', lobby: 'start', menu: 'back', join: 'join', host: 'start', character: 'character',
-    explore: 'village', friends: 'friends', settings: 'settings', quit: 'leave', leave: 'leave', addFriend: 'addfriend', kick: 'danger',
+    explore: 'village', friends: 'friends', settings: 'settings', download: 'download', quit: 'leave', leave: 'leave', addFriend: 'addfriend', kick: 'danger',
     auto: 'toggle', revealDeath: 'toggle', adj: 'step', role: 'step', info: 'info', copy: 'invite', ready: 'ready', skipStory: 'skip',
     forceVote: 'vote', letter: 'letter', skipTask: 'skip',
   };

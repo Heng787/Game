@@ -3,15 +3,16 @@
 A real-time Werewolf (Mafia) party game you play in the browser while chatting on **Discord voice**.
 The website is the Moderator: it hands out secret roles, runs the night and day timers, counts the votes, and announces deaths.
 
-- One device per player (phone or PC). No accounts, no app install.
+- One device per player (phone or PC). No app install. An account is only needed for friends.
 - Share a 4-letter room code or an invite link.
 - If someone refreshes or their phone locks, they rejoin in the same seat automatically.
 - **Lost connection**: the game brings you back by itself, or press **Return to your game** on the menu. On another phone or a new link, type the room code and your old name, and the host taps **Let in**.
 - **Death scenes**: voted-out players are hanged, and every other cause of death has its own scene. Dead werewolves turn into their true form, unless the host turned off showing roles on death.
 - **Connection speed**: everyone's ms is shown next to their name. Slow players automatically get a lighter version of the village and voice.
-- A storyteller voice on each device tells how every player died, with the real cause but never the killer.
+- A storyteller, with ten recorded voices to pick from (5 male, 5 female), tells how every player died, with the real cause but never the killer.
 - Built-in text chat, quick chat and voice chat (or keep using Discord). At night the living are silenced, and the dead only reach the dead.
-- Friends without accounts: share your friend code, then message or invite each other while both are online. The list is saved in your browser.
+- **Accounts and friends**: pick a username and password, then add friends by username or from the room. Requests and messages wait until they are back. Playing as a guest works too.
+- **Download the game**: the button on the menu gives a ZIP to anyone who wants to host. No GitHub needed.
 - **Explore village**: walk around a 3D medieval village. In a room, everyone who presses **Walk in the village** sees each other live, with name tags. It closes by itself when the game starts.
 - **A big land to explore**: follow the lantern trails to the castle ruins (climb the tower), the windmill meadow, the misty swamp and the Eagle Lookout above the waterfall. Press T to switch between day, dusk and night.
 - **Swimming**: walk into the river, the lake or the pool under the falls. Shift swims faster, Space leaps out onto the dock. **Stuck?** takes you back to the market square.
@@ -24,17 +25,16 @@ The website is the Moderator: it hands out secret roles, runs the night and day 
 
 ## ⬇️ Download and host it yourself (Windows)
 
-1. Install **Node.js LTS** from https://nodejs.org (one time only).
-2. On this page press the green **Code** button, then **Download ZIP**.
-3. Right-click the ZIP and choose **Extract All**.
-4. Open the folder and double-click **Start Werewolf**. The first start takes about a minute.
-5. The game opens. The black window shows a **FRIENDS LINK**: send it to your friends, or press **Copy invite link** in the game.
+1. Get the ZIP: press **Download the game** on the menu of a friend's game, or here the green **Code** button, then **Download ZIP**.
+2. Right-click the ZIP and choose **Extract All**.
+3. Open the folder and double-click **Start Werewolf**. The first start takes about a minute. If Node.js is not on the PC, it gets a private copy from nodejs.org.
+4. The game opens. The black window shows a **FRIENDS LINK**: send it to your friends, or press **Copy invite link** in the game.
 
 Keep the black window open while you play. Closing it stops the game. The friends link is new each time.
 
 On Mac or Linux, or to run it by hand, see [Run it on your PC](#%EF%B8%8F-run-it-on-your-pc).
 
-> Voice chat needs an `https` link or `localhost`. It connects players directly to each other (using Google's public STUN server), so players' devices can see each other's IP address, and some strict networks may block it. Discord is the fallback.
+> Voice chat needs an `https` link or `localhost`. It connects players directly to each other when it can (using Google's public STUN server), so players' devices can see each other's IP address. Where a network blocks that, the sound goes through the game itself after about 5 seconds. That uses the host's internet, so with many players talking, Discord may sound better.
 
 ---
 
@@ -141,6 +141,18 @@ npm test
 
 ---
 
+## 👤 Accounts
+
+Accounts are kept on the PC that hosts the game, in the file `.werewolf-online/accounts.json` in the user's home folder. They are not in the game folder, so a newer copy of the game keeps them, and the ZIP never contains them.
+
+- An account works only on the game of that host. If another friend hosts, players make an account there.
+- The friends link is new each time, so players sign in again after opening a new link.
+- Forgot the password? Use the recovery code shown when the account was made.
+- Passwords are stored scrambled (scrypt). Still, do not reuse an important password.
+- On Render's free plan accounts are lost whenever it restarts, because it has no lasting disk.
+
+---
+
 ## 🌍 Host it so friends can join
 
 ### Easiest: Start Werewolf
@@ -175,20 +187,27 @@ Railway and Fly.io also work. Don't use serverless hosts (Vercel or Netlify func
 |---|---|---|
 | `PORT` | `3000` | Port to listen on (cloud hosts set this automatically) |
 | `MIN_PLAYERS` | `4` | Minimum players needed to start |
+| `WW_DATA` | `~/.werewolf-online` | Folder for the accounts file |
 
 ## 📁 Project structure
 ```
 server.js          Game server: rooms, phases, timers, secret-safe state
 game.js            The rules: night powers, deaths, votes, wins
 stories.js         How each death is told, on screen and by the narrator
+accounts.js        Accounts, friends lists and messages, saved on the host's PC
+friends.js         Signing in, requests, invites and messages over the socket
+download.js        Makes the ZIP for the Download the game button
 public/roles.js    All 46 role cards and the balance points
 public/index.html  Page shell
 public/app.js      Player UI (lobby, role card, night actions, voting, narrator)
 public/style.css   Styling (mobile-first, dark night / day themes)
 public/scene.js    3D forest background (three.js)
 public/village.html, public/world/   Walkable 3D village
+public/lines.js    Every line the narrator says, and the ten recorded voices in public/voices
 public/chat.js, voice.js, friends.js, settings.js, ui.js   Chat, voice, friends, settings, pop-ups
 test/social.js     Checks chat, voice and friends secrecy
+public/voicepipe.js, account.js, getgame.js   Voice through the game, sign-in windows, download window
+test/voicechat.js, accounts.js, download.js   Check those three parts
 public/net.js      Reconnecting, getting a seat back, speed in ms
 public/buttons.js, buttons.css   One look and icon for each kind of button
 test/connection.js Checks drops, lost seats and slow players
