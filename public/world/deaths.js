@@ -7,13 +7,14 @@ import { surface } from './surfaces.js';
 import { plate, strap, bolt } from './hard.js';
 import { stud, OUT } from './trim.js';
 import { smooth, lerp } from '../avatar/rig.js';
+import { createBlood } from './blood.js';
 
 let createChange = null; // turning into a werewolf; without the file people simply stay people
 import('../avatar/wolf.js').then((m) => { createChange = m.createChange; }).catch(() => {});
 
 const TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const rnd = (a = 1) => (Math.random() * 2 - 1) * a;
+const rnd = (a = 1) => (Math.random() * 2 - 1) * a, any = (a, b) => a + Math.random() * (b - a);
 /** 0 before a, 1 between b and c, 0 after d. */
 const bump = (a, b, c, d, t) => smooth(a, b, t) * (1 - smooth(c, d, t));
 
@@ -81,7 +82,7 @@ const SCENES = {
 };
 const CHANGE = 1.4, SINK = 0.7; // on the ground: turning into the beast, sinking away
 // On the gallows
-const DECK = 1, BEAM = 3.95, ON = 1, FALL = 2.2, LIMP = 4.3, EYES = 5, TURN = 5.3, TURNED = 7.8, STILL = 9.3, GAP = 1.2;
+const DECK = 1, BEAM = 3.95, ON = 1, FALL = 2.2, LIMP = 4.3, EYES = 5, TURN = 5.3, TURNED = 7.8, STILL = 9.3, GAP = 1.2, CORK = 4.5;
 
 // ------------------------------------------------------------ sounds
 function createSounds() {
@@ -135,6 +136,17 @@ function createSounds() {
     crack() { hiss(0, 0.12, 0.35, 'highpass', 2500, 1200); tone(0, 0.5, 0.1, 'triangle', [880, 415], 3000); },
     fright() { tone(0, 1.2, 0.2, 'sawtooth', [620, 890, 700], 1800, 0.06, 40); hiss(0, 1.2, 0.14, 'bandpass', 500, 1800, 4, 0.5); },
     blast() { hiss(0, 1.3, 1, 'lowpass', 2400, 70); tone(0, 0.7, 1, 'sine', [110, 28]); },
+    splat() { hiss(0, 0.16, 0.8, 'lowpass', 1500, 180, 3); tone(0, 0.12, 0.35, 'sine', [240, 70]); hiss(0.05, 0.14, 0.3, 'bandpass', 900, 2200, 4); },
+    squirt() { hiss(0, 0.32, 0.5, 'bandpass', 1300, 3600, 5, 0.04); tone(0, 0.2, 0.1, 'sine', [420, 900], 2000); },
+    squelch() { hiss(0, 0.2, 0.7, 'bandpass', 420, 1300, 7, 0.05); tone(0.02, 0.16, 0.3, 'sine', [130, 260, 90]); },
+    pop() { tone(0, 0.09, 0.9, 'sine', [260, 1150], 4000, 0.004); hiss(0.03, 0.12, 0.6, 'lowpass', 3000, 400); },
+    boing() { tone(0, 0.6, 0.28, 'triangle', [180, 420, 200, 360, 220, 300], 2200, 0.01, 60); },
+    bonk() { tone(0, 0.16, 0.7, 'sine', [430, 210], 1800, 0.003); tone(0, 0.08, 0.2, 'square', [860, 400], 1500, 0.003); },
+    clack() { for (const at of [0, 0.05]) tone(at, 0.06, 0.4, 'triangle', [1300 + rnd(300), 700], 4000, 0.003); },
+    tick() { tone(0, 0.04, 0.16, 'triangle', [2600 + rnd(500), 1900], 6000, 0.002); },
+    slurp() { hiss(0, 0.5, 0.5, 'bandpass', 500, 2600, 8, 0.1); tone(0, 0.5, 0.12, 'sawtooth', [90, 260], 700, 0.1, 40); },
+    burp() { tone(0, 0.6, 0.6, 'sawtooth', [95, 72, 110, 60], 520, 0.04, 26); },
+    slide() { tone(0, 0.9, 0.2, 'sine', [1250, 260], 3000, 0.04, 14); },
     bang() { hiss(0, 0.3, 0.9, 'lowpass', 5000, 300); tone(0, 0.15, 0.6, 'square', [180, 50]); },
   };
   return {
@@ -228,6 +240,7 @@ const SHAPES = {
 export function createDeaths({ scene, camera, low, people }) {
   const calm = !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   const sounds = createSounds(), dust = createDust(scene, low ? 160 : 420), much = low ? 0.45 : 1;
+  const blood = createBlood({ scene, camera, low, calm, play: (n) => sounds.play(n) });
   const light = new THREE.PointLight(0xffb070, 0, 14, 1.4); // always there, so no shader is ever rebuilt
   scene.add(light);
   const live = new Set(); // people in a scene
@@ -235,7 +248,8 @@ export function createDeaths({ scene, camera, low, people }) {
   const mix = new Float32Array(BONES.length * 3), root = new Float32Array(6);
   const v = new THREE.Vector3(), o = new THREE.Vector3(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), e = new THREE.Euler();
   const side = new THREE.Vector3(), eyePos = new THREE.Vector3(), eyeTurn = new THREE.Quaternion();
-  let gallows = null, stage = null, push = 0, dim = 0, flash = 0;
+  let gallows = null, stage = null, push = 0, dim = 0, flash = 0, zoom = 0, seat = 0;
+  const watch = new THREE.Vector3(), centre = new THREE.Vector3();
 
   // ---- borrowed effect meshes
   function take(s, kind, color, add) {
@@ -322,6 +336,68 @@ export function createDeaths({ scene, camera, low, people }) {
     const head = s.p.avatar.bones.head;
     s.eyes.forEach((m, i) => { m.position.set(i ? 0.031 : -0.031, 0.09, 0.097).applyMatrix4(head.matrixWorld); m.scale.setScalar(0.016); show(m, a); });
     if (a > 0.3 && Math.random() < 0.3) dust.emit(s.eyes[0].position.x, s.eyes[0].position.y, s.eyes[0].position.z, 0, 0.1, 0, 0.3, 0.16, 0, color, a * 0.5, 1);
+  }
+
+  // ---- bodies that come apart
+  const LIMBS = { wolf: ['armR', 'legL'], poison: ['head'], bond: ['head'], bomb: ['head', 'armL', 'armR', 'legL', 'legR'], vote: ['head'] };
+  const spot = new THREE.Vector3(), way = new THREE.Vector3(), turnQ = new THREE.Quaternion();
+  const joint = (p, n, out = spot) => out.setFromMatrixPosition(p.avatar.bones[n].matrixWorld);
+  /** A direction seen from one of the bones, in the world. */
+  const facing = (p, n, x, y, z) => way.set(x, y, z).applyQuaternion(p.avatar.bones[n].getWorldQuaternion(turnQ));
+  /** A point on the body, in metres from a joint. */
+  const onBody = (p, n, x, y, z) => spot.set(x, y, z).applyMatrix4(p.avatar.bones[n].matrixWorld);
+
+  function prepare(p, s) {
+    s.parts = {}; s.stumps = []; s.size = {}; s.thin = 1; s.neckOut = 0; s.bones = p.avatar.bones;
+    s.rest = {}; for (const n of ['head', 'armL', 'armR', 'legL', 'legR']) s.rest[n] = s.bones[n].scale.clone();
+    s.headAt = s.bones.head.position.clone();
+    for (const n of LIMBS[s.cause] || []) {
+      const x = s.parts[n] = blood.sever(p.avatar, n);
+      if (x) { x.group.scale.setScalar(1e-4); x.group.position.set(p.x, 1, p.z); scene.add(x.group); } // drawn now, unseen, so the cut does not stutter
+    }
+  }
+  /** Sizes of the parts this frame; k 0..1 is how far it has become a wolf, which grows everything back. */
+  function deform(p, s, k) {
+    for (const n of Object.keys(s.size)) s.bones[n].scale.copy(s.rest[n]).multiplyScalar(s.size[n]);
+    s.bones.head.position.copy(s.headAt); s.bones.head.position.y += s.neckOut * (1 - smooth(0, 0.2, k));
+    const w = lerp(s.thin, 1, smooth(0, 0.3, k));
+    p.avatar.root.scale.set(w, 1, w);
+  }
+  function mend(p, s) {
+    if (!s.rest) return;
+    for (const n of Object.keys(s.rest)) s.bones[n].scale.copy(s.rest[n]);
+    s.bones.head.position.copy(s.headAt);
+    p.avatar.root.scale.set(1, 1, 1);
+    for (const x of s.stumps) x.o.removeFromParent();
+    if (s.stalks) s.stalks.forEach((x) => x.removeFromParent());
+    for (const x of Object.values(s.parts)) if (x) { x.group.removeFromParent(); x.free(); } // what never flew
+  }
+  /** Off it comes. */
+  function cut(p, s, n, vx, vy, vz, more) {
+    if (s.size[n] === 0.001) return;
+    const bone = s.bones[n], part = s.parts[n];
+    if (part) {
+      bone.matrixWorld.decompose(part.group.position, part.group.quaternion, part.group.scale);
+      part.group.position.copy(v.copy(part.middle).applyMatrix4(bone.matrixWorld));
+      blood.gib(part, null, vx, vy, vz, more);
+      s.parts[n] = null;
+    }
+    s.size[n] = 0.001;
+    const o = blood.stump(n, 1); scene.add(o); s.stumps.push({ o, n });
+    blood.burst(joint(p, n), 26, 2.6);
+    sounds.play('squelch');
+  }
+  function holdStumps(p, s, k) {
+    for (const x of s.stumps) {
+      x.o.visible = k < 0.24 && p.avatar.root.visible;
+      joint(p, x.n, x.o.position); s.bones[x.n].getWorldQuaternion(x.o.quaternion); x.o.scale.setScalar(p.avatar.look.height);
+    }
+  }
+  /** Blood out of a cut, in heartbeats. */
+  function spurt(p, n, dt, t, speed, rate = 110) {
+    const k = Math.max(0.12, Math.sin(t * 13)), to = { head: [0, 1, 0], armR: [-0.8, 0.3, 0.3], armL: [0.8, 0.3, 0.3], legL: [0.1, -1, 0.3], legR: [-0.1, -1, 0.3] }[n];
+    joint(p, n); facing(p, n === 'head' ? 'neck' : n[0] === 'l' ? 'hips' : 'chest', ...to).multiplyScalar(speed * k);
+    blood.jet(spot, way, dt, rate * k, 0.35);
   }
 
   // ------------------------------------------------------------ the gallows
@@ -466,6 +542,7 @@ export function createDeaths({ scene, camera, low, people }) {
   function hang(p, s, dt) {
     const g = stage, t = g.t, slot = gallows.slots[s.slot], group = gallows.group, avatar = p.avatar, at = (x) => g.was < x && t >= x;
     if (t >= g.end + 1) return true;
+    if (!s.parts) prepare(p, s);
     const body = avatar.root, H = avatar.look.height;
     if (t < ON) { // the fog takes them from their place
       if (at(0.55)) { puff(p.x, 0.3, p.z, 22, 0.35, 0x85868c, 0.9, 1.6, 1.1, 0.7); sounds.play('gasp'); }
@@ -514,6 +591,11 @@ export function createDeaths({ scene, camera, low, people }) {
     body.rotation.set(-swingZ, g.mine + twist, swingX, 'YXZ');
     body.updateMatrixWorld(true);
     change(s, k);
+    const spring = gone - 0.22; // the neck gives like rubber
+    s.neckOut = spring > 0 ? 0.2 * (1 - Math.exp(-spring * 9) * Math.cos(spring * 17)) + 0.05 * smooth(1.2, 2.3, spring) : 0;
+    if (s.size.head === 0.001) s.neckOut = 0.03;
+    deform(p, s, k);
+    body.updateMatrixWorld(true);
     const big = 1 + 0.3 * k;
     o.setFromMatrixPosition(avatar.bones.neck.matrixWorld);
     if (k > 0) o.lerp(v.setFromMatrixPosition(s.change.wolf.bones.neck.matrixWorld), smooth(0.24, 0.84, k));
@@ -535,6 +617,23 @@ export function createDeaths({ scene, camera, low, people }) {
     if (beast) eyes(s, bump(EYES, EYES + 0.06, TURN + 1, TURN + 1.8, t));
     group.localToWorld(s.top.set(slot.x, 0.72, 0.85)); // the name hangs on the front of the platform
     if (at(ON)) puff(v.x, DECK + 0.3, v.z, 14, 0.3, 0x85868c, 0.8, 1.2, 0.9, 0.6);
+    const under = (n, wide) => { group.localToWorld(o.set(slot.x + rnd(n), 0, 0.1 + rnd(n))); blood.splat(o.x, o.z, wide, { grow: 0.5 }); group.localToWorld(o.set(slot.x + rnd(0.15), 0, 0.55)); blood.splat(o.x, o.z, wide * 0.55, { grow: 0.4, y: DECK - 0.02, life: Math.max(2.2, g.end - t) }); };
+    if (at(FALL + 0.24)) { sounds.play('boing'); sounds.play('squirt'); blood.burst(joint(p, 'neck'), 60, 3.2); blood.lens(4); under(0.2, 1.1); }
+    if (gone > 0.24 && k < 0.2 && s.size.head !== 0.001) { // a leak all round the rope
+      const a = t * 9;
+      joint(p, 'neck'); way.set(Math.cos(a) * 1.7, 1.3, Math.sin(a) * 1.7);
+      blood.jet(spot, way, dt, 80 * (0.3 + Math.exp(-gone * 0.7)), 0.4);
+    }
+    if (!beast && at(CORK)) { // and then the cork leaves the bottle
+      sounds.play('pop'); blood.lens(6); under(0.4, 1.6);
+      facing(p, 'chest', 0, 0, 1);
+      cut(p, s, 'head', way.x * 1.5 + rnd(0.5), 4.6, way.z * 1.5 + rnd(0.5), { spin: 14 });
+      blood.burst(joint(p, 'head'), 90, 4);
+    }
+    if (s.size.head === 0.001) spurt(p, 'head', dt, t, 5.2 * (1 - 0.75 * smooth(CORK, g.end, t)), 170 * (1 - 0.8 * smooth(CORK + 0.6, g.end, t)));
+    if (beast && at(TURN + 0.9)) { sounds.play('squelch'); blood.burst(s.mid, 90, 4); blood.lens(5); under(0.4, 1.4); }
+    if (at(LIMP)) under(0.3, 0.8);
+    holdStumps(p, s, k);
     return false;
   }
 
@@ -581,8 +680,10 @@ export function createDeaths({ scene, camera, low, people }) {
       s.bats.forEach((m, i) => {
         const a = t * (3.6 + i * 0.3) + i * 1.9, out = 0.55 + 2.6 * (1 - smooth(0, 0.7, t)) + 3 * smooth(1.9, 2.7, t);
         m.position.set(p.x + Math.cos(a) * out, 1.35 + Math.sin(a * 1.3 + i) * 0.4 + smooth(1.9, 2.7, t) * 1.6, p.z + Math.sin(a) * out);
-        m.quaternion.copy(camera.quaternion); m.rotateZ(Math.sin(a) * 0.4); m.scale.set(0.35 + 0.65 * Math.abs(Math.sin(t * 17 + i)), 1, 1);
-        show(m, bump(0, 0.2, 2.1, 2.7, t));
+        m.quaternion.copy(camera.quaternion); m.rotateZ(Math.sin(a) * 0.4); const fat = 1 + 0.4 * smooth(0.8, 2, t), full = i % 2 ? 0 : 2.25 + i * 0.09; // every other one drinks too much
+        m.scale.set((0.35 + 0.65 * Math.abs(Math.sin(t * 17 + i))) * fat, fat, 1); m.material.color.setRGB(0.045 + 0.16 * smooth(0.8, 2, t), 0.03, 0.05);
+        if (full && at(full)) { sounds.play('pop'); blood.burst(m.position, 34, 2.4); }
+        show(m, full && t >= full ? 0 : bump(0, 0.2, 2.1, 2.7, t));
       });
       if (t > 0.5 && t < 2.3) for (let i = flow(s, dt, 26); i > 0; i--) { const a = Math.random() * TAU; dust.emit(p.x + Math.cos(a) * 0.45, 0.5 + Math.random() * 1.2, p.z + Math.sin(a) * 0.45, -Math.sin(a) * 0.9, 0.15, Math.cos(a) * 0.9, 1.1, 0.4, 0.4, 0x8a1530, 0.42, 0.15); }
     },
@@ -645,8 +746,142 @@ export function createDeaths({ scene, camera, low, people }) {
     },
   };
 
+  // ------------------------------------------------------------ blood, and what goes wrong with each of them
+  const head2 = new THREE.Vector3();
+  const spill = (p, s, wide, grow = 1.4) => blood.splat(s.mid.x, s.mid.z, wide, { grow });
+  const GORE = {
+    /** Lands on the face; the teeth do not come along. */
+    fall(p, s, t, dt, at) {
+      if (t > 0.35 && t < 1.05) { onBody(p, 'head', 0, 0.07, 0.12); facing(p, 'head', 0, -0.6, 1.6); blood.jet(spot, way, dt, 70, 0.2); }
+      if (at(0.35)) sounds.play('squirt');
+      if (at(1.05)) { blood.burst(s.head, 40, 2.4); for (let i = 0; i < 7; i++) blood.gib('tooth', s.head, rnd(1.6), any(1.6, 3.4), rnd(1.6)); }
+    },
+    /** Two bites. The leftovers come back with a burp. */
+    wolf(p, s, t, dt, at) {
+      facing(p, 'chest', 1, 0, 0); const x = way.x, z = way.z;
+      if (at(0.53)) { cut(p, s, 'armR', -x * 2.6 + rnd(0.4), 4.4, -z * 2.6 + rnd(0.4), { spin: 16 }); blood.burst(s.mid, 70, 3.6); blood.lens(3); }
+      if (at(0.68)) cut(p, s, 'legL', x * 2 + rnd(0.4), 3.6, z * 2 + rnd(0.4), { spin: 12 });
+      if (t > 0.53 && t < 3.2) spurt(p, 'armR', dt, t, 3.4 * (1 - 0.6 * smooth(1, 3.2, t)), 120 * (1 - 0.7 * smooth(1, 3.2, t)));
+      if (t > 0.68 && t < 2.6) spurt(p, 'legL', dt, t + 1, 2.6, 80 * (1 - smooth(1.2, 2.6, t)));
+      if (at(1.45)) { sounds.play('burp'); side.set(1, 0, 0).applyQuaternion(camera.quaternion); spot.set(p.x + side.x * 2.6, 1.1, p.z + side.z * 2.6); for (let i = 0; i < 3; i++) blood.gib('bone', spot, -side.x * any(1.6, 3), any(1.5, 3), -side.z * any(1.6, 3)); blood.burst(spot, 14, 1.6); }
+    },
+    /** The head fills up like a balloon. */
+    poison(p, s, t, dt, at) {
+      if (s.size.head !== 0.001) s.size.head = 1 + 1.15 * smooth(0.4, 2.3, t) + 0.07 * Math.sin(t * 24) * smooth(0.6, 1.8, t);
+      const sick = bump(0.92, 1, 1.32, 1.45, t) + bump(1.82, 1.9, 2.2, 2.3, t);
+      if (sick > 0) { onBody(p, 'head', 0, 0.03, 0.1); facing(p, 'head', 0, 0.35, 2.7); blood.jet(spot, way, dt, 130 * sick, 0.35); blood.jet(spot, way, dt, 60 * sick, 0.4, 0x5c9a14); }
+      if (at(0.95) || at(1.85)) sounds.play('squelch');
+      if (at(1.45)) sounds.play('squirt');
+      if (t > 1.45 && t < 1.85) for (const x of [-1, 1]) { onBody(p, 'head', x * 0.08, 0.09, 0); facing(p, 'head', x * 3, 0.8, 0); blood.jet(spot, way, dt, 80, 0.15); }
+      if (at(2.36)) {
+        sounds.play('pop'); joint(p, 'head', head2); head2.y += 0.12;
+        if (s.parts.head) { s.parts.head.group.removeFromParent(); s.parts.head.free(); s.parts.head = null; } // nothing left of it to fly
+        cut(p, s, 'head'); blood.burst(head2, 130, 4.4); blood.burst(head2, 20, 3, 0x5c9a14); blood.lens(5);
+        for (let i = 0; i < 2; i++) blood.gib('eye', head2, rnd(1.8), any(3.4, 4.8), rnd(1.8), { life: 8 });
+        for (let i = 0; i < 5; i++) blood.gib('tooth', head2, rnd(2.4), any(2, 4), rnd(2.4));
+      }
+      if (t > 2.36 && t < 4) spurt(p, 'head', dt, t, 3.6 * (1 - smooth(2.5, 4, t)), 110 * (1 - smooth(2.6, 4, t)));
+    },
+    /** A brave wall with holes in it. One more leak every moment. */
+    guard(p, s, t, dt, at) {
+      if (at(0.92)) { blood.burst(s.mid, 50, 3); blood.lens(2); }
+      const HOLES = [[1, -0.07, 0.08, -0.2], [1.2, 0.08, 0.02, 0.4], [1.42, 0, 0.13, 0], [1.66, -0.1, -0.05, -0.7], [1.9, 0.1, 0.12, 0.8], [2.1, 0.02, -0.08, 0.1]];
+      for (const [from, x, y, a] of HOLES) {
+        if (at(from)) { sounds.play('squirt'); onBody(p, 'chest', x, y, 0.12); blood.burst(spot, 8, 1.2); }
+        if (t > from && t < 3.3) { onBody(p, 'chest', x, y, 0.12); facing(p, 'chest', a, 0.5, 2.5).multiplyScalar(1 - 0.7 * smooth(2.2, 3.3, t)); blood.jet(spot, way, dt, 42, 0.07); }
+      }
+    },
+    /** The soul leaves in a hurry, and forgets its bones. */
+    ghost(p, s, t, dt, at) {
+      if (at(1.05)) {
+        sounds.play('squelch'); blood.burst(s.mid, 60, 2.4); spill(p, s, 1.3, 1.8);
+        const thin = low ? 4 : 8;
+        blood.gib('skull', s.head, rnd(0.5), 1.4, rnd(0.5), { life: 7 }); blood.gib('heart', s.mid, rnd(0.8), 1.6, rnd(0.8), { life: 7, hop: 1 });
+        for (let i = 0; i < thin; i++) { spot.set(s.mid.x + rnd(0.2), s.mid.y + rnd(0.4), s.mid.z + rnd(0.2)); blood.gib('bone', spot, rnd(0.9), any(0.4, 1.6), rnd(0.9), { life: 7 }); }
+      }
+      if (t > 1.05 && t < 3.4) for (const n of ['footL', 'footR', 'handL', 'handR']) { joint(p, n); way.set(0, -0.3, 0); blood.jet(spot, way, dt, 13, 0.1); }
+    },
+    /** An empty juice box. */
+    bite(p, s, t, dt, at) {
+      s.thin = 1 - 0.62 * smooth(0.8, 2.1, t) + 0.05 * Math.sin(t * 22) * bump(0.8, 1, 1.9, 2.1, t);
+      if (at(0.75) || at(1.2) || at(1.65)) sounds.play('slurp');
+      if (at(2.85)) sounds.play('burp');
+      if (t > 0.7 && t < 2.2) for (const x of [-1, 1]) { onBody(p, 'neck', x * 0.05, 0.03, 0.03); facing(p, 'chest', x * 1.9, 1.5, 1.1); blood.jet(spot, way, dt, 65, 0.25); }
+      if (at(3.05)) blood.burst(s.mid, 24, 1.6);
+    },
+    /** Every heartbeat a longer squirt, until something slips out. */
+    wound(p, s, t, dt, at) {
+      const beat = (from, k) => { if (at(from)) sounds.play('squirt'); if (t > from && t < from + 0.38) { onBody(p, 'spine', 0.05, 0.06, 0.11); facing(p, 'chest', 0.2, 0.55, 1).multiplyScalar(k * (1 - (t - from) * 1.6)); blood.jet(spot, way, dt, 190, 0.22); } };
+      beat(0.15, 1.7); beat(0.95, 2.9); beat(1.95, 4.4); beat(2.45, 5.4);
+      if (at(2.0)) { sounds.play('squelch'); for (let i = 0; i < (low ? 1 : 3); i++) { onBody(p, 'spine', rnd(0.05), 0.03, 0.14); facing(p, 'chest', rnd(0.6), 0.5, 1.4); blood.gib('guts', spot, way.x, way.y + 1, way.z, { spin: 5 }); } blood.lens(2); }
+      if (at(2.5)) sounds.play('slide');
+      if (t > 0.3 && t < 2.8) { joint(p, 'handR'); way.set(0, -0.2, 0); blood.jet(spot, way, dt, 16, 0.15); }
+    },
+    /** The heart really leaves. It hops about for a while, then it breaks. */
+    love(p, s, t, dt, at) {
+      if (at(1.5)) {
+        sounds.play('pop'); onBody(p, 'chest', 0.05, 0.08, 0.14); blood.burst(spot, 60, 2.8); blood.lens(2);
+        facing(p, 'chest', 0, 0, 1.2); s.heart = blood.gib('heart', spot, way.x, 3, way.z, { life: 3, hop: 3, spin: 4 });
+      }
+      if (t > 1.5 && t < 3.6) { onBody(p, 'chest', 0.05, 0.08, 0.13); facing(p, 'chest', 0, 0.7, 2.6).multiplyScalar(Math.max(0.15, Math.sin(t * 12)) * (1 - 0.7 * smooth(2, 3.6, t))); blood.jet(spot, way, dt, 105, 0.2); }
+      if (s.heart) {
+        s.heart.o.scale.setScalar(1.5 + 0.25 * Math.sin(t * 16)); s.heart.size = 1.5;
+        if (at(3.35)) { sounds.play('pop'); blood.burst(s.heart.o.position, 60, 3); blood.splat(s.heart.o.position.x, s.heart.o.position.z, 0.9); s.heart.life = 0; s.heart = null; }
+      }
+    },
+    /** Eyes out on stalks, and then not even that. */
+    fear(p, s, t, dt, at) {
+      if (at(0.15)) {
+        sounds.play('boing');
+        s.stalks = [-1, 1].map(() => { const e = blood.make('eye'); scene.add(e); return e; });
+      }
+      const out = 0.34 * smooth(0.15, 0.32, t) * (1 + 0.35 * Math.sin((t - 0.15) * 26) * Math.exp(-(t - 0.15) * 2.4));
+      if (s.stalks) s.stalks.forEach((e, i) => {
+        const x = i ? 0.034 : -0.034;
+        onBody(p, 'head', x * (1 + out * 2.5), 0.09, 0.09 + out); e.position.copy(spot); s.bones.head.getWorldQuaternion(e.quaternion); e.scale.setScalar(1.7);
+        e.children[3].scale.y = Math.max(0.02, out / 1.7); e.children[3].position.z = -out / 3.4; // the stalk
+        if (Math.random() < dt * 20) blood.drop(spot.x, spot.y, spot.z, rnd(0.5), 0.4, rnd(0.5), 0.02);
+      });
+      if (at(1.62)) {
+        sounds.play('pop'); blood.lens(2);
+        s.stalks.forEach((e, i) => { facing(p, 'head', i ? 0.7 : -0.7, 1.9, 1.7); blood.burst(e.position, 16, 1.8); blood.gib('eye', e.position, way.x, way.y, way.z, { life: 8 }); e.removeFromParent(); });
+        s.stalks = null;
+      }
+      if (t > 1.62 && t < 3.2) for (const x of [-0.034, 0.034]) { onBody(p, 'head', x, 0.09, 0.09); facing(p, 'head', x * 8, 0.4, 3).multiplyScalar(1 - 0.6 * smooth(2, 3.2, t)); blood.jet(spot, way, dt, 75, 0.12); }
+      if (at(2.3)) blood.burst(s.head, 40, 2.2);
+    },
+    /** The head winds up like a top, and takes off. */
+    bond(p, s, t, dt, at) {
+      if (at(0.95)) sounds.play('slide');
+      if (t > 0.95 && t < 1.85) { // sprinkler
+        const a = s.spin || 0;
+        joint(p, 'head'); way.set(Math.sin(a) * 3, 1.6, Math.cos(a) * 3); blood.jet(spot, way, dt, 110, 0.15); way.x *= -1; way.z *= -1; blood.jet(spot, way, dt, 110, 0.15);
+      }
+      if (at(1.85)) { sounds.play('pop'); blood.lens(4); cut(p, s, 'head', rnd(0.9), 5.6, rnd(0.9), { spin: 22 }); blood.burst(joint(p, 'head'), 90, 3.6); }
+      if (t > 1.85 && t < 3.6) spurt(p, 'head', dt, t, 5 * (1 - 0.8 * smooth(1.9, 3.6, t)), 150 * (1 - 0.7 * smooth(2, 3.6, t)));
+    },
+    /** Some assembly required. */
+    bomb(p, s, t, dt, at) {
+      if (at(0.46)) {
+        const far = (n, up) => { const a = Math.random() * TAU, k = any(1.4, 3); cut(p, s, n, Math.sin(a) * k, up, Math.cos(a) * k, { spin: 18, life: 8 }); };
+        far('armL', 5.4); far('armR', 6); far('legL', 4.6); far('legR', 5.2); far('head', 7.6);
+        spot.set(p.x, 1, p.z); blood.burst(spot, 190, 6); blood.lens(9); blood.splat(p.x, p.z, 2.4, { grow: 0.25 });
+        for (let i = 0; i < (low ? 1 : 3); i++) blood.gib('guts', spot, rnd(2.4), any(3, 5), rnd(2.4), { spin: 7 });
+        for (let i = 0; i < 2; i++) blood.gib('eye', spot, rnd(2.4), any(3, 6), rnd(2.4));
+      }
+      if (t > 0.5 && t < 2.6) for (const n of ['armL', 'armR', 'head']) spurt(p, n, dt, t + n.length, 3, 55 * (1 - 0.6 * smooth(1.4, 2.6, t)));
+    },
+    /** In at the front, out at the back, and round and round. */
+    shot(p, s, t, dt, at) {
+      if (at(0.43)) { facing(p, 'chest', 0, 0.8, -3); joint(p, 'chest'); for (let i = 0; i < 40 * much; i++) blood.drop(spot.x, spot.y, spot.z, way.x + rnd(1.4), way.y + rnd(1.2), way.z + rnd(1.4), any(0.015, 0.05)); blood.lens(3); sounds.play('squirt'); blood.gib('heart', spot, way.x * 0.6, 2.6, way.z * 0.6, { hop: 1 }); }
+      if (t > 0.45 && t < 3) for (const z of [-1, 1]) { onBody(p, 'chest', 0, 0.05, z * 0.11); facing(p, 'chest', 0, 0.7, z * 3.4).multiplyScalar(1 - 0.75 * smooth(1.8, 3, t)); blood.jet(spot, way, dt, 105, 0.12); }
+      if (at(0.6)) sounds.play('slide');
+    },
+  };
+
   function act(p, s, dt) {
     const film = SCENES[s.cause === 'ghost' && s.beast ? 'ghostBeast' : s.cause], keys = film.keys, was = s.t, t = s.t += dt * s.rate, at = (x) => was < x && t >= x;
+    if (!s.parts) prepare(p, s);
     let i = 1;
     while (i < keys.length - 1 && keys[i][0] < t) i++;
     const a = keys[i - 1], b = keys[i], x = clamp((t - a[0]) / (b[0] - a[0])), k = x * x * (3 - 2 * x);
@@ -658,16 +893,23 @@ export function createDeaths({ scene, camera, low, people }) {
     const wild = beast ? bump(turn, turn + 0.2, turn + CHANGE - 0.4, turn + CHANGE, t) : 0, big = beast ? smooth(turn, turn + CHANGE, t) : 0;
     if (wild > 0) { shiver(t * 0.4, wild * 0.22); add('chest', -0.3 * wild); add('head', -0.3 * wild); }
     if (beast) { if (at(turn)) sounds.play('growl'); if (at(turn + CHANGE * 0.6)) sounds.play('howl'); }
+    if (s.cause === 'bond') { const k = clamp((t - 0.95) / 0.9); s.spin = k * k * TAU * 4; add('head', 0, s.spin); }
     wear(p, smooth(0, 0.3, t));
     const body = p.avatar.root, c = Math.cos(p.turn), n = Math.sin(p.turn), leave = film.rest + (beast ? CHANGE + 0.3 : 0.3), sink = s.cause === 'ghost' && !beast ? 0 : clamp((t - leave) / SINK);
     body.position.set(p.x + c * root[0] + n * root[1], 0, p.z - n * root[0] + c * root[1]);
     body.rotation.set(root[3], p.turn + root[4], root[5], 'YXZ');
     body.updateMatrixWorld(true);
     change(s, big);
+    deform(p, s, big);
+    body.updateMatrixWorld(true);
     body.position.y = lerp(0, ground(s, big), smooth(0, 0.3, t)) + root[2] - sink * sink * 0.75;
     body.updateMatrixWorld(true);
     s.mid.setFromMatrixPosition(p.avatar.bones.spine.matrixWorld); s.head.setFromMatrixPosition(p.avatar.bones.head.matrixWorld);
     FX[s.cause](p, s, t, dt * s.rate, at);
+    if (big < 0.24) GORE[s.cause](p, s, t, dt, at);
+    holdStumps(p, s, big);
+    if (at(film.thud || 99)) { sounds.play('splat'); spill(p, s, 1.7, 1.8); blood.burst(spot.copy(s.mid).setY(0.12), 36, 2.2); }
+    if (beast && at(turn + 0.35)) { sounds.play('squelch'); blood.burst(s.mid, 80, 3.6); }
     if (film.thud && at(film.thud)) { sounds.play('thud'); puff(s.mid.x, 0.05, s.mid.z, 12, 0.5, 0x8a8074, 0.5, 0.3, 0.9, 0.4); }
     if (wild > 0) for (let j = flow(s, dt, 30); j > 0; j--) dust.emit(s.mid.x + rnd(0.6), 0.2 + Math.random() * 0.4, s.mid.z + rnd(0.6), rnd(0.3), 0.5, rnd(0.3), 1, 0.5, 0.6, 0x15131c, 0.5);
     if (at(leave)) puff(s.mid.x, 0.05, s.mid.z, 16, 0.6, 0x85868c, 0.7, 0.4, 1.2, 0.5);
@@ -680,10 +922,27 @@ export function createDeaths({ scene, camera, low, people }) {
     const s = p.scene;
     if (!s) return;
     if (s.change) s.change.dispose();
-    unhaunt(s); giveBack(s);
+    unhaunt(s); giveBack(s); mend(p, s);
     if (stage && s.slot >= 0) { const l = gallows.slots[s.slot]; l.rope.visible = l.loop.visible = l.knot.visible = false; }
     p.scene = null;
     live.delete(p);
+  }
+
+  /** Every death but the gallows: the camera hurries over from the viewer's own place, and strolls back. */
+  function lookOn(dt, R) {
+    let n = 0, wide = 0;
+    centre.set(0, 0, 0);
+    for (const p of live) if (p.scene.slot < 0) { centre.x += p.x; centre.z += p.z; n++; }
+    if (n) {
+      centre.divideScalar(n);
+      for (const p of live) if (p.scene.slot < 0) wide = Math.max(wide, Math.hypot(p.x - centre.x, p.z - centre.z));
+      const far = 3.3 + wide * 1.5, x = Math.sin(seat) * (R + 3.2) - centre.x, z = Math.cos(seat) * (R + 3.2) - centre.z, a = Math.atan2(x, z) + 0.4, ease = zoom < 0.02 ? 1 : 1 - Math.exp(-dt * 4);
+      watch.lerp(centre, ease);
+      eyePos.lerp(v.set(centre.x + Math.sin(a) * far, 1.75 + wide * 0.4, centre.z + Math.cos(a) * far), ease);
+      eyeTurn.setFromRotationMatrix(m4.lookAt(eyePos, v.set(watch.x, 0.85, watch.z), UP));
+    }
+    zoom = clamp(zoom + (n ? dt / 0.7 : -dt / 1.3));
+    push = calm.matches ? 0 : smooth(0, 1, zoom);
   }
 
   /** Straight to the gravestone. */
@@ -703,7 +962,8 @@ export function createDeaths({ scene, camera, low, people }) {
       const hanged = list.filter((x) => x.cause === 'vote').slice(0, 3);
       if (hanged.length && stage) stage.list.forEach((p) => settle(p, 0.6)); // the last ones make room
       if (hanged.length) raise(hanged.map((x) => x.p), mine);
-      let wait = hanged.length ? FALL + 0.5 : 0;
+      seat = mine;
+      let wait = hanged.length ? FALL + 0.5 : calm.matches ? 0 : 0.55; // time for the camera to get there
       for (const x of list) {
         const slot = hanged.indexOf(x);
         x.p.scene = { p: x.p, cause: x.cause === 'hunted' ? 'shot' : slot < 0 && !(Object.hasOwn(FX, x.cause)) ? 'fall' : x.cause, beast: x.beast, slot, t: slot < 0 ? -wait : 0, rate: 1, owed: 0, lift: 0.75, fx: [], top: new THREE.Vector3(x.p.x, 1.9, x.p.z), mid: new THREE.Vector3(), head: new THREE.Vector3(), change: null, pale: null };
@@ -720,7 +980,7 @@ export function createDeaths({ scene, camera, low, people }) {
       dim = 0;
       flash = Math.max(0, flash - dt * 4);
       light.intensity = flash * flash * 40;
-      if (stage) { runStage(dt, R); if (stage) gallows.group.updateMatrixWorld(true); }
+      if (stage) { zoom = 0; runStage(dt, R); if (stage) gallows.group.updateMatrixWorld(true); } else lookOn(dt, R);
     },
     /** One dying person, after avatar.update. True when the scene is over. */
     act(p, dt) {
@@ -740,7 +1000,7 @@ export function createDeaths({ scene, camera, low, people }) {
       b.spine.rotation.x -= 0.15 * a; b.chest.rotation.x -= 0.12 * a; b.head.rotation.x += 0.35 * a; b.head.rotation.y += 0.4 * a;
       for (const n of ['L', 'R']) { b[`arm${n}`].rotation.x -= 1.3 * a; b[`fore${n}`].rotation.x -= 1.3 * a; }
     },
-    after(dt, night, height) { dust.update(dt, height / 2, 1 - 0.5 * night); },
-    dispose() { for (const p of [...live]) stop(p); ghosts.forEach((m) => m.dispose()); sounds.dispose(); stage = null; },
+    after(dt, night, height) { dust.update(dt, height / 2, 1 - 0.5 * night); blood.update(dt); },
+    dispose() { for (const p of [...live]) stop(p); ghosts.forEach((m) => m.dispose()); blood.dispose(); sounds.dispose(); stage = null; },
   };
 }

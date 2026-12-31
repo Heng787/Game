@@ -2,4 +2,4 @@
 (function (root, v) {
   if (typeof module === 'object' && module.exports) module.exports = v;
   else root.WWVersion = v;
-})(typeof self !== 'undefined' ? self : this, { number: '1.7.1', date: 'December 31, 2026' });
+})(typeof self !== 'undefined' ? self : this, { number: '1.8.0', date: 'December 31, 2026' });
