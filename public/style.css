@@ -127,10 +127,9 @@ button.tiny { padding: 4px 10px; font-size: .8rem; border-radius: 8px; }
 }
 .rolecard.wolves { background: linear-gradient(160deg, #5a1726, #1d0f1c); border-color: #7a2a3c; }
 .rolecard.village { background: linear-gradient(160deg, #164a45, #0f1d2a); border-color: #23675c; }
-.rolecard .emoji { font-size: 3rem; line-height: 1; }
+.rolecard .pic { font-size: 4.2rem; line-height: 1; }
 .rolecard .rname { font-size: 1.6rem; font-weight: 800; margin: 6px 0 2px; }
 .rolecard .rdesc { color: var(--text); font-size: .95rem; margin: 6px 0 0; }
-.rolecard.hidden .emoji { filter: blur(0); }
 .rolecard .news { color: var(--text); font-weight: 700; margin-top: 6px; }
 .rolecard .hint { color: var(--muted); font-size: .8rem; margin-top: 8px; }
 
@@ -150,7 +149,7 @@ button.tiny { padding: 4px 10px; font-size: .8rem; border-radius: 8px; }
 .announce .aline { font-size: 1.15rem; margin: 8px 0; }
 
 .winner { text-align: center; padding: 28px 16px; }
-.winner .big-emoji { font-size: 4rem; }
+.winner .winpic { font-size: 4rem; }
 .winner .wtitle { font-size: 2rem; font-weight: 800; margin: 6px 0; }
 
 .bigicon { font-size: 3.2rem; text-align: center; margin: 6px 0; }

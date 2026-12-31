@@ -210,7 +210,7 @@
     testing = isTest;
     const me = telling;
     const parts = [];
-    String(text).replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').split('\n').forEach((line) => {
+    String(text).replace(/^\{[a-z]+\} /gm, '').replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').split('\n').forEach((line) => {
       const found = (line.replace(/\s+/g, ' ').match(/.*?(?:[.!?…]+["'”’)]*(?=\s|$)|$)/g) || []).map((s) => s.trim()).filter(Boolean);
       found.forEach((s, i) => parts.push({ s, rest: i === found.length - 1 ? 850 : 450 }));
     });

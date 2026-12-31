@@ -59,7 +59,7 @@ async function main() {
   assert.strictEqual(last(P[1])[1].text, 'hi');
   const [f] = (await emit(P[1].s, 'friendList')).friends;
   assert.deepStrictEqual([f.id, f.online, f.inRoom, f.unread], [from.id, true, true, 1]);
-  console.log('✅ friends: request, accept, invite, message, online status');
+  console.log('ok   friends: request, accept, invite, message, online status');
 
   // Lobby chat and voice
   for (const p of P.slice(1)) assert.ok((await emit(p.s, 'join', { code, name: `P${p.i}`, token: token(p.i) })).ok);
@@ -92,7 +92,7 @@ async function main() {
     assert.deepStrictEqual(p.st.voice.sendTo, []);
     assert.ok((await emit(p.s, 'chat', { text: 'psst' })).error);
   }
-  console.log('✅ night: nobody alive can chat or be heard');
+  console.log('ok   night: nobody alive can chat or be heard');
 
   // After a death: the dead only reach the dead
   const roleOf = (p) => p.st.players.find((x) => x.id === p.st.meId).role;
@@ -112,7 +112,7 @@ async function main() {
   await wait(50);
   assert.ok(!other.history.includes('it was the wolf'), 'rejoining must not reveal dead chat');
   assert.ok(other.history.includes('good morning'));
-  console.log('✅ day: the living never read or hear the dead, even after a refresh');
+  console.log('ok   day: the living never read or hear the dead, even after a refresh');
 }
 
-main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('❌', e); process.exit(1); });
+main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('FAIL', e); process.exit(1); });

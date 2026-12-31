@@ -71,10 +71,10 @@ function begin(room, counts, deck) {
 
 /** What p knows about x because of their roles. */
 function tie(p, x) {
-  if (isPack(p) && isPack(x)) return { emoji: '🐺', text: 'Your pack', tone: 'red' };
-  if (p.role === 'vampire' && x.role === 'vampire') return { emoji: '🧛', text: 'Fellow Vampire', tone: 'purple' };
-  if (p.role === 'mason' && x.role === 'mason') return { emoji: '🧱', text: 'Fellow Mason', tone: 'good' };
-  if (p.role === 'minion' && isPack(x)) return { emoji: '🐺', text: 'Werewolf', tone: 'bad' };
+  if (isPack(p) && isPack(x)) return { icon: 'werewolf', text: 'Your pack', tone: 'red' };
+  if (p.role === 'vampire' && x.role === 'vampire') return { icon: 'vampire', text: 'Fellow Vampire', tone: 'purple' };
+  if (p.role === 'mason' && x.role === 'mason') return { icon: 'mason', text: 'Fellow Mason', tone: 'good' };
+  if (p.role === 'minion' && isPack(x)) return { icon: 'werewolf', text: 'Werewolf', tone: 'bad' };
   return null;
 }
 const PAST = { 'Your pack': 'Was in your pack', 'Fellow Vampire': 'Was your fellow Vampire', 'Fellow Mason': 'Was your fellow Mason', Werewolf: 'Was a Werewolf' };
@@ -87,7 +87,7 @@ function learn(room) {
       if (x === p) continue;
       const now = tie(p, x), old = known[x.id];
       if (now && x.alive) known[x.id] = now;
-      else if (old && old.text !== now?.text && PAST[old.text]) known[x.id] = { emoji: old.emoji, text: PAST[old.text], tone: 'info' };
+      else if (old && old.text !== now?.text && PAST[old.text]) known[x.id] = { icon: old.icon, text: PAST[old.text], tone: 'info' };
     }
   }
 }
@@ -149,7 +149,7 @@ function lead(room, task) {
  * first: only on the first night with the role; once: one use per game, may be skipped; when(room): only then;
  * look(room, target) -> [result text, mark]: shown at once.
  */
-const seen = (emoji, text, tone) => ({ emoji, text, tone });
+const seen = (icon, text, tone) => ({ icon, text, tone });
 const TASKS = {
   wolf: { title: 'Choose a victim', hint: 'Agree with the pack. The player with the most votes is attacked.', targets: prey },
   wolf2: {
@@ -169,24 +169,24 @@ const TASKS = {
   },
   seer: {
     title: 'Look into a player', hint: 'Learn if they are a Werewolf.', targets: others,
-    look: (_r, t) => (looksWolf(t) ? [`${t.name} is a Werewolf.`, seen('🐺', 'Werewolf', 'bad')] : [`${t.name} is not a Werewolf.`, seen('✅', 'Not a Werewolf', 'good')]),
+    look: (_r, t) => (looksWolf(t) ? [`${t.name} is a Werewolf.`, seen('werewolf', 'Werewolf', 'bad')] : [`${t.name} is not a Werewolf.`, seen('check', 'Not a Werewolf', 'good')]),
   },
   auraseer: {
     title: 'See a glow', hint: 'Blue: Villager. Red: Werewolf. Green: Cult. Purple: Vampire.', targets: others,
     look: (room, t) => {
-      const [c, e] = looksWolf(t) || t.role === 'sorceress' ? ['Red', '🔴'] : t.role === 'vampire' ? ['Purple', '🟣'] : inCult(room.g, t.id) ? ['Green', '🟢'] : ['Blue', '🔵'];
+      const [c, e] = looksWolf(t) || t.role === 'sorceress' ? ['Red', 'dot'] : t.role === 'vampire' ? ['Purple', 'dot'] : inCult(room.g, t.id) ? ['Green', 'dot'] : ['Blue', 'dot'];
       return [`${t.name} has a ${c.toLowerCase()} glow.`, seen(e, `${c} glow`, c.toLowerCase())];
     },
   },
   pi: {
     title: 'Investigate a player', hint: 'Once per game: learn if this player or a neighbor is a Werewolf.', once: true, targets: others,
     look: (room, t) => ([t, ...neighbors(room, t.id).map((id) => getP(room, id))].some(looksWolf)
-      ? [`${t.name} or one of their neighbors is a Werewolf.`, seen('🕵️', 'Werewolf here or next to them', 'bad')]
-      : [`Neither ${t.name} nor their neighbors are Werewolves.`, seen('🕵️', 'No Werewolf here or next to them', 'good')]),
+      ? [`${t.name} or one of their neighbors is a Werewolf.`, seen('pi', 'Werewolf here or next to them', 'bad')]
+      : [`Neither ${t.name} nor their neighbors are Werewolves.`, seen('pi', 'No Werewolf here or next to them', 'good')]),
   },
   sorceress: {
     title: 'Look for the Seer', hint: 'Learn if this player is the Seer.', targets: others,
-    look: (_r, t) => (t.role === 'seer' ? [`${t.name} is the Seer.`, seen('🔮', 'The Seer', 'purple')] : [`${t.name} is not the Seer.`, seen('✖️', 'Not the Seer', 'info')]),
+    look: (_r, t) => (t.role === 'seer' ? [`${t.name} is the Seer.`, seen('seer', 'The Seer', 'purple')] : [`${t.name} is not the Seer.`, seen('cross', 'Not the Seer', 'info')]),
   },
   cupid: { title: 'Link two players', hint: 'If one of them dies, so does the other. You may pick yourself.', first: true, need: 2, targets: living },
   woolf: { title: 'Who is afraid of you?', hint: 'If you are eliminated, that player is eliminated too.', first: true, targets: others },
@@ -452,21 +452,21 @@ function resolveNight(room) {
   room.day += 1;
   const lines = dead.map((p) => fate(room, p));
   const say = dead.length ? ['The sun rises, but not for everyone.', ...tell(room, dead)] : [pickOne(QUIET)];
-  if (!lines.length) lines.push('🕊️ A peaceful night. Nobody died.');
+  if (!lines.length) lines.push('{pacifist} A peaceful night. Nobody died.');
   if (metal) {
     lines.push('You hear a scrape of metal in the dark.');
     say.push('And somewhere in the dark, metal scraped against stone.');
   }
-  return { title: `☀️ Day ${room.day}: the sun rises`, lines, say: say.join('\n'), ...(metal && { sound: 'metal' }) };
+  return { title: `{sunrise} Day ${room.day}: the sun rises`, lines, say: say.join('\n'), ...(metal && { sound: 'metal' }) };
 }
 
 /** The Hunter's last shot, or none. */
 function shoot(room, hunter, target) {
-  if (!target || !target.alive) return { title: "🏹 The Hunter's Revenge", lines: [`🏹 ${hunter.name}, the Hunter, did not shoot anyone.`], say: `${hunter.name} lowers the rifle. There has been enough blood today.` };
+  if (!target || !target.alive) return { title: "{hunter} The Hunter's Revenge", lines: [`{hunter} ${hunter.name}, the Hunter, did not shoot anyone.`], say: `${hunter.name} lowers the rifle. There has been enough blood today.` };
   const [first, ...rest] = kill(room, [target.id], 'shot');
   return {
-    title: "🏹 The Hunter's Revenge",
-    lines: [`💥 ${hunter.name}, the Hunter, fired a final shot at ${first.name}!${roleSuffix(room, first)}`, ...rest.map((p) => fate(room, p))],
+    title: "{hunter} The Hunter's Revenge",
+    lines: [`{blast} ${hunter.name}, the Hunter, fired a final shot at ${first.name}!${roleSuffix(room, first)}`, ...rest.map((p) => fate(room, p))],
     say: tell(room, [first, ...rest]).join('\n'),
   };
 }
@@ -477,7 +477,7 @@ function dusk(room) {
   g.bites = [];
   g.wounds = [];
   const dead = shuffle(kill(room, Object.keys(dying), dying));
-  return dead.length ? { title: '🌆 The sun goes down', lines: dead.map((p) => fate(room, p)), say: ['The sun goes down, and the day claims its due.', ...tell(room, dead)].join('\n') } : null;
+  return dead.length ? { title: '{sunset} The sun goes down', lines: dead.map((p) => fate(room, p)), say: ['The sun goes down, and the day claims its due.', ...tell(room, dead)].join('\n') } : null;
 }
 
 // ---------------------------------------------------------------- vote
@@ -538,7 +538,7 @@ function resolveVote(room) {
   let out = [];
   if (g.trouble) out = ranked.slice(0, 2).map((e) => e[0]);
   else if (ranked.length > 1 && ranked[0][1] === ranked[1][1]) {
-    lines.push('⚖️ The vote was tied. Nobody was eliminated.');
+    lines.push('{scales} The vote was tied. Nobody was eliminated.');
     say.push('The village is split in two. The rope hangs empty tonight.');
   }
   else if (ranked.length && ranked[0][0] !== 'skip') out = [ranked[0][0]];
@@ -548,7 +548,7 @@ function resolveVote(room) {
   const princes = out.filter((id) => getP(room, id).role === 'prince');
   for (const id of princes) {
     g.revealed.add(id);
-    lines.push(`👑 The village voted for ${getP(room, id).name}, but they are the Prince and stay.`);
+    lines.push(`{prince} The village voted for ${getP(room, id).name}, but they are the Prince and stay.`);
     say.push(`The crowd drags ${getP(room, id).name} forward, and then falls to its knees. This is the Prince. The Prince stays.`);
   }
   out = out.filter((id) => !princes.includes(id));
@@ -556,16 +556,16 @@ function resolveVote(room) {
   lines.push(...dead.map((p) => fate(room, p)));
   say.push(...tell(room, dead));
   if (!lines.length) {
-    lines.push('🤷 The village chose not to eliminate anyone.');
+    lines.push('{scales} The village chose not to eliminate anyone.');
     say.push('The village looks away, and goes home. Nobody hangs today. Let us hope that was wise.');
   }
-  return { title: '⚖️ The village has voted', lines, say: say.join('\n'), breakdown };
+  return { title: '{scales} The village has voted', lines, say: say.join('\n'), breakdown };
 }
 
 // ---------------------------------------------------------------- winning
 const TITLES = {
-  village: '🎉 The Village wins!', wolves: '🐺 The Werewolves win!', vampires: '🧛 The Vampires win!', cult: '🕯️ The Cult Leader wins!',
-  lonewolf: '🌑 The Lone Wolf wins!', nobody: '🪦 Nobody wins.', tanner: '😩 The Tanner wins!', hoodlum: '🗡️ The Hoodlum wins!',
+  village: '{village} The Village wins!', wolves: '{werewolf} The Werewolves win!', vampires: '{vampire} The Vampires win!', cult: '{cultleader} The Cult Leader wins!',
+  lonewolf: '{lonewolf} The Lone Wolf wins!', nobody: '{grave} Nobody wins.', tanner: '{tanner} The Tanner wins!', hoodlum: '{hoodlum} The Hoodlum wins!',
 };
 
 function mainWinner(room) {
@@ -598,18 +598,18 @@ function winners(room, draw) {
 // ---------------------------------------------------------------- what one player knows
 function marksFor(room, me, p) {
   const g = room.g, my = g.me[me.id], out = [];
-  const add = (emoji, text, tone) => out.push({ emoji, text, tone });
+  const add = (icon, text, tone) => out.push({ icon, text, tone });
   const chose = (task) => my.picks[task]?.includes(p.id);
   if (my.known[p.id]) out.push(my.known[p.id]);
   out.push(...Object.values(my.seen[p.id] || {}));
-  if (me !== p && g.links.some((l) => l.includes(me.id) && l.includes(p.id))) add('💘', 'Your lover', 'info');
-  if (chose('cupid')) add('🏹', 'Linked by you', 'info');
-  if (chose('woolf')) add('🖋️', 'Afraid of you', 'info');
-  if (chose('direwolf')) add('🐾', 'Your companion', 'info');
-  if (chose('doppelganger')) add('🎭', 'You copy them', 'info');
-  if (chose('hoodlum')) add('🎯', 'Your target', 'info');
-  if (g.cult[me.id]?.has(p.id)) add('🕯️', 'In your cult', 'green');
-  if (me.role === 'vampire' && g.bites.includes(p.id)) add('🩸', 'Will die after the vote', 'purple');
+  if (me !== p && g.links.some((l) => l.includes(me.id) && l.includes(p.id))) add('cupid', 'Your lover', 'info');
+  if (chose('cupid')) add('cupid', 'Linked by you', 'info');
+  if (chose('woolf')) add('woolf', 'Afraid of you', 'info');
+  if (chose('direwolf')) add('direwolf', 'Your companion', 'info');
+  if (chose('doppelganger')) add('doppelganger', 'You copy them', 'info');
+  if (chose('hoodlum')) add('target', 'Your target', 'info');
+  if (g.cult[me.id]?.has(p.id)) add('cultleader', 'In your cult', 'green');
+  if (me.role === 'vampire' && g.bites.includes(p.id)) add('wound', 'Will die after the vote', 'purple');
   return out;
 }
 

@@ -23,7 +23,7 @@ async function main() {
     assert.ok(l.height >= 0.9 && l.height <= 1.1 && l.build >= 0 && l.build <= 1);
   }
   for (let i = 0; i < 300; i++) { const r = Look.random(); assert.deepStrictEqual(Look.clean(r), r); }
-  console.log('✅ looks: bad data is cleaned, random ones are valid');
+  console.log('ok   looks: bad data is cleaned, random ones are valid');
 
   const P = [];
   for (let i = 0; i < 5; i++) {
@@ -51,7 +51,7 @@ async function main() {
   assert.strictEqual(P[0].looks[id[1]].hat, 'crown');
   assert.strictEqual(P[0].looks[id[1]].skin, mine[1].skin);
   assert.ok(!('junk' in P[0].looks[id[1]]));
-  console.log('✅ everyone in the room sees every character, and changes');
+  console.log('ok   everyone in the room sees every character, and changes');
 
   P[0].s.emit('walk', [1.234567, 2, 3, 0.5, 2.4, 2, 5.4]); // the last number is their seat
   P[1].s.emit('walk', [9999, 0, -9999, 0, 99, 7]);
@@ -65,7 +65,7 @@ async function main() {
   for (const bad of ['x', {}, [1, 2], [NaN, 0, 0, 0, 0, 0], [null, 0, 0, 0, 0, 0]]) P[1].s.emit('walk', bad);
   await wait(200);
   assert.deepStrictEqual(P[0].walks.at(-1).map((w) => w[0]), [id[0]]);
-  console.log('✅ walkers see each other, bad positions are dropped');
+  console.log('ok   walkers see each other, bad positions are dropped');
 
   assert.ok((await emit(P[0].s, 'start')).ok);
   await wait(50);
@@ -75,10 +75,10 @@ async function main() {
   await wait(200);
   assert.strictEqual(P[0].walks.length, 0, 'no walking during a game');
   assert.ok(P[0].st.players.every((p) => !p.walking));
-  console.log('✅ no walking during a game');
+  console.log('ok   no walking during a game');
 
   P.forEach((p) => p.s.close());
   server.close();
   process.exit(0);
 }
-main().catch((e) => { console.error('❌', e); process.exit(1); });
+main().catch((e) => { console.error('FAIL', e); process.exit(1); });

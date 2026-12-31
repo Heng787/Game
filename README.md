@@ -1,4 +1,4 @@
-# 🐺 Werewolf Online
+# Werewolf Online
 
 A real-time Werewolf (Mafia) party game you play in the browser while chatting on **Discord voice**.
 The website is the Moderator: it hands out secret roles, runs the night and day timers, counts the votes, and announces deaths.
@@ -23,7 +23,7 @@ The website is the Moderator: it hands out secret roles, runs the night and day 
 - **Character**: make your own 3D medieval character (gender, height, build, skin, face, hair, beard, clothes, armor, cloak, hat, any color). It is saved on your device and everyone in your room sees it.
 - Settings for narrator, voice, chat text size, color themes and 3D quality.
 
-## ⬇️ Download and host it yourself (Windows)
+## Download and host it yourself (Windows)
 
 1. Get the ZIP: press **Download the game** on the menu of a friend's game, or here the green **Code** button, then **Download ZIP**.
 2. Right-click the ZIP and choose **Extract All**.
@@ -32,35 +32,35 @@ The website is the Moderator: it hands out secret roles, runs the night and day 
 
 Keep the black window open while you play. Closing it stops the game. The friends link is new each time.
 
-On Mac or Linux, or to run it by hand, see [Run it on your PC](#%EF%B8%8F-run-it-on-your-pc).
+On Mac or Linux, or to run it by hand, see [Run it on your PC](#run-it-on-your-pc).
 
 > Voice chat needs an `https` link or `localhost`. It connects players directly to each other when it can (using Google's public STUN server), so players' devices can see each other's IP address. Where a network blocks that, the sound goes through the game itself after about 5 seconds. That uses the host's internet, so with many players talking, Discord may sound better.
 
 ---
 
-## 🎮 How a game works
+## How a game works
 
 | Phase | What happens | On Discord |
 |---|---|---|
 | **Lobby** | Friends join with the code and can walk around the village. The host picks the roles. | Everyone in one voice channel |
 | **Role reveal** | Everyone taps their card to see their secret role. | Don't say your role! |
-| **🤝 Day 1** | Everyone stands around the well to meet and talk (5 minutes). No vote today. | Talk! |
-| **🌙 Night** | Every role with a night power uses it (1 minute). | **Everyone stays silent** |
-| **☀️ Morning** | The site announces who died, or that nobody died. | |
-| **🗣️ Day** | Argue, accuse, defend (5 minutes). It ends early when **everyone** presses "Ready to vote". | Talk! |
-| **⚖️ Vote** | Tap a player to vote them out, or Skip (1 minute). Most votes is eliminated. A tie means nobody goes. | |
-| **🏹 Hunter** | If the Hunter dies, they may shoot one player right away. | |
+| **Day 1** | Everyone stands around the well to meet and talk (5 minutes). No vote today. | Talk! |
+| **Night** | Every role with a night power uses it (1 minute). | **Everyone stays silent** |
+| **Morning** | The site announces who died, or that nobody died. | |
+| **Day** | Argue, accuse, defend (5 minutes). It ends early when **everyone** presses "Ready to vote". | Talk! |
+| **Vote** | Tap a player to vote them out, or Skip (1 minute). Most votes is eliminated. A tie means nobody goes. | |
+| **Hunter** | If the Hunter dies, they may shoot one player right away. | |
 
 Night, day and vote repeat until somebody wins. The host can change every time in the lobby.
 
 ### Who wins
-- 🏡 **Villager team**: no Werewolves and no Vampires are left.
-- 🐺 **Werewolf team**: only one other player is left. The Minion and Sorceress win too.
-- 🧛 **Vampires**: only Vampires are alive.
-- 🌑 **Lone Wolf**: is the very last player alive. Never wins with the pack.
-- 🕯️ **Cult Leader**: every living player is in the cult.
-- 😩 **Tanner**: was eliminated, in any way. The game goes on, and the Tanner is named at the end.
-- 🗡️ **Hoodlum**: both targets are eliminated and the Hoodlum is alive at the end.
+- **Villager team**: no Werewolves and no Vampires are left.
+- **Werewolf team**: only one other player is left. The Minion and Sorceress win too.
+- **Vampires**: only Vampires are alive.
+- **Lone Wolf**: is the very last player alive. Never wins with the pack.
+- **Cult Leader**: every living player is in the cult.
+- **Tanner**: was eliminated, in any way. The game goes on, and the Tanner is named at the end.
+- **Hoodlum**: both targets are eliminated and the Hoodlum is alive at the end.
 
 ### Roles
 Points show who a role helps: above 0 the village, below 0 its enemies. A fair game adds up to about 0.
@@ -68,52 +68,52 @@ Villager, Mason (up to 3), Werewolf and Vampire can be added more than once.
 
 | Role | Team | Points | What it does |
 |---|---|---|---|
-| 🧑‍🌾 **Villager** | Villager | +1 | Find the Werewolves and eliminate them. |
-| 🔮 **Seer** | Villager | +7 | Each night, choose a player to learn if they are a Werewolf or not. |
-| 📖 **Apprentice Seer** | Villager | +4 | If the Seer is eliminated, you become the Seer. |
-| 🔵 **Aura Seer** | Villager | +3 | Each night, choose a player and see their glow: blue for Villagers, red for Werewolves, green for the Cult, purple for Vampires. |
-| 🕵️ **P.I.** | Villager | +3 | Paranormal Investigator. One night per game, choose a player. You are told if that player or one of their neighbors is a Werewolf. |
-| 💘 **Cupid** | Villager | -3 | On the first night, link two players together. If one of them is eliminated, the other dies as well. |
-| 🛡️ **Bodyguard** | Villager | +3 | Each night, choose a player who cannot be eliminated that night. The second time you stop a Werewolf attack, it kills you. |
-| ✝️ **Priest** | Villager | +3 | One night per game, choose a player to protect. They cannot be eliminated that night. |
-| 🏹 **Hunter** | Villager | +3 | If you are eliminated, you may immediately eliminate another player with your hunting rifle. |
-| 💣 **Mad Bomber** | Villager | -2 | If you are eliminated, the players sitting next to you, one on each side, are eliminated too. |
-| 🧱 **Mason** | Villager | +2 | On the first night, you see who the other Masons are. |
-| 🕊️ **Pacifist** | Villager | -1 | You must always choose skip when it is time to vote. |
-| 👑 **Prince** | Villager | +3 | If the village votes you out, your role is revealed and you stay. |
-| 🌗 **Lycan** | Villager | -1 | You are a Villager, but the Seer, Aura Seer and P.I. see you as a Werewolf. |
-| 🍺 **Drunk** | Villager | +4 | You are a Villager until the 3rd night, when you sober up and learn your real role. |
-| 👻 **Ghost** | Villager | +2 | You are eliminated on the first night. Each day you may send the village a single letter. You cannot speak or vote. |
-| 🧪 **Witch** | Villager | +4 | Once per game you may save a player at night, and once per game you may eliminate one. |
-| 🤐 **Spellcaster** | Villager | +1 | Each night, choose a player who may not speak or chat the following day. |
-| 🧝‍♀️ **Huntress** | Villager | +3 | One night per game, choose a player to be eliminated. |
-| 🥱 **Insomniac** | Villager | -1 | You wake up at night if a player sitting next to you has a night role. You are not told who it is, or which role. |
-| 💰 **Robber** | Villager | -2 | One night per game, choose a player and steal their role. You take over their role and team, and they become a Villager. |
-| 🃏 **Jester** | Villager | -1 | One night per game, choose 2 other players. They switch roles with each other. |
-| 🎩 **Mayor** | Villager | +2 | Your vote counts twice. |
-| 🖋️ **Virginia Woolf** | Villager | -2 | On the first night, choose a player to be afraid of you. If you are eliminated, that player is eliminated too. |
-| 🤪 **Village Idiot** | Villager | +2 | You always vote for someone. You cannot choose to skip. |
-| 🌕 **Alpha Wolf** | Werewolf | -8 | You wake with the other Werewolves. Once a fellow Werewolf has been eliminated, you may turn one player into a Werewolf, one night per game. |
-| 🔥 **Troublemaker** | Villager | -3 | One night per game, you may stir up trouble: two players are voted out the next day. |
-| 💪 **Tough Guy** | Villager | +3 | If the Werewolves attack you, you survive until the end of the following day. |
-| 🧙‍♀️ **Old Hag** | Villager | +1 | Each night, choose a player to leave the village the next day. They cannot talk or vote, and the Werewolves cannot eliminate them that night. They return after the vote. |
-| 🎭 **Doppelganger** | Villager | -2 | On the first night, choose a player. When they are eliminated, you take over their role. |
-| 🤒 **Diseased** | Villager | +3 | If the Werewolves eliminate you, they cannot eliminate anyone the following night. |
-| 😩 **Tanner** | Villager | -2 | You hate your job and your life. You win if you are eliminated. The game goes on without you. |
-| 🩸 **Cursed** | Villager | -3 | You are on the Villager team, but if the Werewolves attack you, you turn into a Werewolf instead of dying. |
-| 🕯️ **Cult Leader** | Cult | +1 | Each night, choose a player to join your cult. You win alone if every living player is in it. You look like a Villager to the Seer, Aura Seer and P.I. |
-| 🗡️ **Hoodlum** | Villager | +0 | On the first night, choose 2 players. You win if both are eliminated and you are still alive when the game ends. |
-| 🦹 **Minion** | Werewolf | -6 | You know who the Werewolves are, but you do not wake up with them. They can still eliminate you by mistake. |
-| 🧿 **Sorceress** | Werewolf | -3 | Each night, look for the Seer. You are on the Werewolf team, but the Seer and P.I. see you as a Villager. |
-| 🐺 **Werewolf** | Werewolf | -6 | Each night, wake with the other Werewolves and choose a player to eliminate. |
-| 🌑 **Lone Wolf** | Werewolf | -5 | You wake with the other Werewolves, but you only win if you are the last player alive. |
-| 👹 **Big Bad Wolf** | Werewolf | -9 | You wake with the other Werewolves. While you live, the pack may also eliminate a neighbor of its victim. |
-| 🐾 **Wolf Cub** | Werewolf | -8 | You wake with the other Werewolves. If you are eliminated, the pack eliminates two players the following night. |
-| 🐕‍🦺 **Dire Wolf** | Werewolf | -4 | You wake with the other Werewolves. On the first night, choose a companion. If they are eliminated, so are you. |
-| 🦷 **Fang Face** | Werewolf | -5 | You wake with the other Werewolves on the first night only. You wake again once no other Werewolf is left. |
-| 🍇 **Fruit Brute** | Werewolf | -3 | You wake with the other Werewolves. If you are the last Werewolf, you cannot eliminate anyone at night. |
-| ⚙️ **Wolverine** | Werewolf | -4 | You wake with the other Werewolves. If you are the closest Werewolf to the victim, the village hears a metallic sound before waking up. |
-| 🧛 **Vampire** | Vampire | -7 | Each night, choose a player to bite. They live through the day unaware, then die after the vote. |
+| **Villager** | Villager | +1 | Find the Werewolves and eliminate them. |
+| **Seer** | Villager | +7 | Each night, choose a player to learn if they are a Werewolf or not. |
+| **Apprentice Seer** | Villager | +4 | If the Seer is eliminated, you become the Seer. |
+| **Aura Seer** | Villager | +3 | Each night, choose a player and see their glow: blue for Villagers, red for Werewolves, green for the Cult, purple for Vampires. |
+| **P.I.** | Villager | +3 | Paranormal Investigator. One night per game, choose a player. You are told if that player or one of their neighbors is a Werewolf. |
+| **Cupid** | Villager | -3 | On the first night, link two players together. If one of them is eliminated, the other dies as well. |
+| **Bodyguard** | Villager | +3 | Each night, choose a player who cannot be eliminated that night. The second time you stop a Werewolf attack, it kills you. |
+| **Priest** | Villager | +3 | One night per game, choose a player to protect. They cannot be eliminated that night. |
+| **Hunter** | Villager | +3 | If you are eliminated, you may immediately eliminate another player with your hunting rifle. |
+| **Mad Bomber** | Villager | -2 | If you are eliminated, the players sitting next to you, one on each side, are eliminated too. |
+| **Mason** | Villager | +2 | On the first night, you see who the other Masons are. |
+| **Pacifist** | Villager | -1 | You must always choose skip when it is time to vote. |
+| **Prince** | Villager | +3 | If the village votes you out, your role is revealed and you stay. |
+| **Lycan** | Villager | -1 | You are a Villager, but the Seer, Aura Seer and P.I. see you as a Werewolf. |
+| **Drunk** | Villager | +4 | You are a Villager until the 3rd night, when you sober up and learn your real role. |
+| **Ghost** | Villager | +2 | You are eliminated on the first night. Each day you may send the village a single letter. You cannot speak or vote. |
+| **Witch** | Villager | +4 | Once per game you may save a player at night, and once per game you may eliminate one. |
+| **Spellcaster** | Villager | +1 | Each night, choose a player who may not speak or chat the following day. |
+| **Huntress** | Villager | +3 | One night per game, choose a player to be eliminated. |
+| **Insomniac** | Villager | -1 | You wake up at night if a player sitting next to you has a night role. You are not told who it is, or which role. |
+| **Robber** | Villager | -2 | One night per game, choose a player and steal their role. You take over their role and team, and they become a Villager. |
+| **Jester** | Villager | -1 | One night per game, choose 2 other players. They switch roles with each other. |
+| **Mayor** | Villager | +2 | Your vote counts twice. |
+| **Virginia Woolf** | Villager | -2 | On the first night, choose a player to be afraid of you. If you are eliminated, that player is eliminated too. |
+| **Village Idiot** | Villager | +2 | You always vote for someone. You cannot choose to skip. |
+| **Alpha Wolf** | Werewolf | -8 | You wake with the other Werewolves. Once a fellow Werewolf has been eliminated, you may turn one player into a Werewolf, one night per game. |
+| **Troublemaker** | Villager | -3 | One night per game, you may stir up trouble: two players are voted out the next day. |
+| **Tough Guy** | Villager | +3 | If the Werewolves attack you, you survive until the end of the following day. |
+| **Old Hag** | Villager | +1 | Each night, choose a player to leave the village the next day. They cannot talk or vote, and the Werewolves cannot eliminate them that night. They return after the vote. |
+| **Doppelganger** | Villager | -2 | On the first night, choose a player. When they are eliminated, you take over their role. |
+| **Diseased** | Villager | +3 | If the Werewolves eliminate you, they cannot eliminate anyone the following night. |
+| **Tanner** | Villager | -2 | You hate your job and your life. You win if you are eliminated. The game goes on without you. |
+| **Cursed** | Villager | -3 | You are on the Villager team, but if the Werewolves attack you, you turn into a Werewolf instead of dying. |
+| **Cult Leader** | Cult | +1 | Each night, choose a player to join your cult. You win alone if every living player is in it. You look like a Villager to the Seer, Aura Seer and P.I. |
+| **Hoodlum** | Villager | +0 | On the first night, choose 2 players. You win if both are eliminated and you are still alive when the game ends. |
+| **Minion** | Werewolf | -6 | You know who the Werewolves are, but you do not wake up with them. They can still eliminate you by mistake. |
+| **Sorceress** | Werewolf | -3 | Each night, look for the Seer. You are on the Werewolf team, but the Seer and P.I. see you as a Villager. |
+| **Werewolf** | Werewolf | -6 | Each night, wake with the other Werewolves and choose a player to eliminate. |
+| **Lone Wolf** | Werewolf | -5 | You wake with the other Werewolves, but you only win if you are the last player alive. |
+| **Big Bad Wolf** | Werewolf | -9 | You wake with the other Werewolves. While you live, the pack may also eliminate a neighbor of its victim. |
+| **Wolf Cub** | Werewolf | -8 | You wake with the other Werewolves. If you are eliminated, the pack eliminates two players the following night. |
+| **Dire Wolf** | Werewolf | -4 | You wake with the other Werewolves. On the first night, choose a companion. If they are eliminated, so are you. |
+| **Fang Face** | Werewolf | -5 | You wake with the other Werewolves on the first night only. You wake again once no other Werewolf is left. |
+| **Fruit Brute** | Werewolf | -3 | You wake with the other Werewolves. If you are the last Werewolf, you cannot eliminate anyone at night. |
+| **Wolverine** | Werewolf | -4 | You wake with the other Werewolves. If you are the closest Werewolf to the victim, the village hears a metallic sound before waking up. |
+| **Vampire** | Vampire | -7 | Each night, choose a player to bite. They live through the day unaware, then die after the vote. |
 
 With **Auto-balance** on, the site picks a fair, easy mix for the number of players. Turn it off to pick the roles yourself.
 
@@ -124,7 +124,7 @@ With **Auto-balance** on, the site picks a fair, easy mix for the number of play
 
 ---
 
-## 🛠️ Run it on your PC
+## Run it on your PC
 
 1. Install **Node.js LTS** (v18 or newer) from https://nodejs.org
 2. In this folder:
@@ -141,7 +141,7 @@ npm test
 
 ---
 
-## 👤 Accounts
+## Accounts
 
 Accounts are kept on the PC that hosts the game, in the file `.werewolf-online/accounts.json` in the user's home folder. They are not in the game folder, so a newer copy of the game keeps them, and the ZIP never contains them.
 
@@ -153,7 +153,7 @@ Accounts are kept on the PC that hosts the game, in the file `.werewolf-online/a
 
 ---
 
-## 🌍 Host it so friends can join
+## Host it so friends can join
 
 ### Easiest: Start Werewolf
 Double-click **Start Werewolf** in this folder (or run `npm run play`). It starts the game, gets a link for friends and opens the game. **Copy invite link** then copies the friends link. Keep the black window open while you play; closing it stops everything. The link is new each time. It tries Cloudflare first, then Pinggy (friends press "Enter site" once, and the link changes after 60 minutes), then localhost.run (slow).
@@ -182,14 +182,14 @@ Railway and Fly.io also work. Don't use serverless hosts (Vercel or Netlify func
 
 ---
 
-## ⚙️ Config (environment variables)
+## Config (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on (cloud hosts set this automatically) |
 | `MIN_PLAYERS` | `4` | Minimum players needed to start |
 | `WW_DATA` | `~/.werewolf-online` | Folder for the accounts file |
 
-## 📁 Project structure
+## Project structure
 ```
 server.js          Game server: rooms, phases, timers, secret-safe state
 game.js            The rules: night powers, deaths, votes, wins
@@ -203,6 +203,7 @@ public/app.js      Player UI (lobby, role card, night actions, voting, narrator)
 public/style.css   Styling (mobile-first, dark night / day themes)
 public/scene.js    3D forest background (three.js)
 public/village.html, public/world/   Walkable 3D village
+public/icons.js    The pictures for roles and events (game-icons.net)
 public/lines.js    Every line the narrator says, and the ten recorded voices in public/voices
 public/chat.js, voice.js, friends.js, settings.js, ui.js   Chat, voice, friends, settings, pop-ups
 test/social.js     Checks chat, voice and friends secrecy
@@ -218,3 +219,7 @@ test/cleanup.js    Checks abandoned rooms are deleted
 test/characters.js Checks everyone sees each other's character and position
 test/simulate.js   Bot test that plays full games and checks for info leaks
 ```
+
+## Credits
+
+Role and event icons by Lorc, Delapouite and other artists of [game-icons.net](https://game-icons.net), licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

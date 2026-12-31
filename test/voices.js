@@ -20,7 +20,7 @@ for (const line of [...Object.values(CAUSES).flatMap((c) => c.slice(1)), ...QUIE
 const game = read('game.js'), app = read('public/app.js');
 const inCode = [
   ...[...game.matchAll(/say(?:\.push\(|: |\s=[^;]*?\[)(['`])(.+?)\1/g)].map((m) => m[2]), ...[...game.matchAll(/say: \['(.+?)'/g)].map((m) => m[1]),
-  ...[...game.match(/const TITLES = \{([^}]+)\}/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]),
+  ...[...game.match(/const TITLES = \{([^]+?)\};/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]),
   ...[...app.matchAll(/speak\((.+)\);/g)].flatMap((m) => [...m[1].matchAll(/(['`])((?:(?!\1).){9,}?)\1/g)].map((x) => x[2])),
 ].map((t) => t.replace(/\$\{s\.day\}/, '3').replace(/\$\{(?:[^{}]|\{[^}]*\})+\}/g, 'Ana'));
 assert.ok(inCode.length > 20, `only ${inCode.length} lines found`);
@@ -33,4 +33,4 @@ for (const v of L.VOICES) {
   assert.deepStrictEqual(fs.readdirSync(dir).sort(), want, v.name);
   for (const f of want) assert.ok(fs.statSync(path.join(dir, f)).size > 3000, `${v.id}/${f} is too small`);
 }
-console.log(`✅ ${want.length} lines recorded in ${L.VOICES.length} voices (${inCode.length} lines found in the code)`);
+console.log(`ok   ${want.length} lines recorded in ${L.VOICES.length} voices (${inCode.length} lines found in the code)`);

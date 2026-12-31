@@ -81,7 +81,7 @@ async function main() {
   await until(() => P[4].pings && P[4].pings[P[1].st.meId] === 300, 'pings');
   assert.deepStrictEqual(P[4].pings, { [P[0].st.meId]: 40, [P[1].st.meId]: 300, [P[2].st.meId]: 9999 });
   for (const d of P.slice(0, 3)) d.s.emit('walk', null);
-  console.log(`✅ speeds reach everyone; walkers messages in 3 s: good ${good}, slow ${slow}, bad ${bad}`);
+  console.log(`ok   speeds reach everyone; walkers messages in 3 s: good ${good}, slow ${slow}, bad ${bad}`);
 
   // Drop and return in the middle of a game
   assert.ok((await emit(host.s, 'start')).ok);
@@ -97,7 +97,7 @@ async function main() {
   assert.strictEqual(P[1].st.meId, seat);
   assert.strictEqual(roleOf(P[1]), was);
   assert.strictEqual(P[1].st.ready.me, false);
-  console.log('✅ a dropped player returns to the same seat and role');
+  console.log('ok   a dropped player returns to the same seat and role');
 
   // Asking for a seat from another device
   const lost = P[2], lostSeat = lost.st.meId, lostRole = roleOf(lost);
@@ -130,7 +130,7 @@ async function main() {
   assert.match(phone.all('claimEnded')[0].error, /said no/);
   assert.strictEqual(phone.st, undefined, 'a refused claimer learns nothing');
   assert.ok((await claim(second, 'P2')).error, 'the seat rests after a no');
-  console.log('✅ claim refused, wrong name, wrong device: nobody gets in');
+  console.log('ok   claim refused, wrong name, wrong device: nobody gets in');
 
   // Approved (another seat, as P2 rests)
   const gone = P[3], goneSeat = gone.st.meId, goneRole = roleOf(gone);
@@ -148,7 +148,7 @@ async function main() {
   assert.ok((await emit(old.s, 'join', { code, name: 'P3', token: gone.tok })).error, 'the old token is dead');
   assert.strictEqual((await emit(old.s, 'peek', { code, token: gone.tok })).mine, false);
   assert.strictEqual((await emit(tablet.s, 'peek', { code, token: tablet.tok })).mine, true);
-  console.log('✅ claim approved: same seat and role, and the old token no longer works');
+  console.log('ok   claim approved: same seat and role, and the old token no longer works');
 
   // The player comes back while the host is thinking; then nobody answers
   P[4].s.close();
@@ -176,7 +176,7 @@ async function main() {
   await wait(150);
   assert.match((await claim(phone, 'P4')).error, /Nobody in the room/);
   assert.strictEqual(lostRole !== undefined, true);
-  console.log('✅ claims end when the player is back, the host is silent or gone');
+  console.log('ok   claims end when the player is back, the host is silent or gone');
 
   // The lobby keeps a seat for a while, counted from the last drop
   const a = device(token('a')), b = device(token('b'));
@@ -193,7 +193,7 @@ async function main() {
   assert.strictEqual(a.st.players.length, 2, 'an old timer must not take the seat');
   await wait(900);
   assert.strictEqual(a.st.players.length, 1);
-  console.log('✅ the lobby seat is kept for the full time after the last drop');
+  console.log('ok   the lobby seat is kept for the full time after the last drop');
 }
 
-main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('❌', e); process.exit(1); });
+main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('FAIL', e); process.exit(1); });

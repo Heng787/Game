@@ -44,7 +44,7 @@ function packets() {
   }
   assert.strictEqual(V.decode(new ArrayBuffer(3)), null);
   assert.strictEqual(V.decode('x'), null);
-  console.log('✅ packets: small, clear at 44.1 and 48 kHz, silence is not sent');
+  console.log('ok   packets: small, clear at 44.1 and 48 kHz, silence is not sent');
 }
 
 async function main() {
@@ -80,7 +80,7 @@ async function main() {
   assert.deepStrictEqual(await hears(P[0], [P[2].id]), [2], 'only who was asked for');
   assert.deepStrictEqual(await hears(P[5]), [], 'P5 did not join voice');
   await emit(P[5].s, 'voiceJoin');
-  console.log('✅ lobby: only players in voice, only the ones asked for');
+  console.log('ok   lobby: only players in voice, only the ones asked for');
 
   // Garbage
   const s = P[0].s;
@@ -105,7 +105,7 @@ async function main() {
   assert.deepStrictEqual(await hears(P[3]), [0, 1, 2, 4, 5], 'others are still heard');
   await wait(5000);
   assert.deepStrictEqual(await hears(P[4]), [0, 1, 2, 3, 5], 'and so is P4, once the flood is over');
-  console.log('✅ garbage and floods are dropped');
+  console.log('ok   garbage and floods are dropped');
 
   // Night: nobody alive is heard
   await emit(P[0].s, 'settings', { autoRoles: false, roles: { werewolf: 1 } });
@@ -129,7 +129,7 @@ async function main() {
     await until(() => P.every((p) => p.st.phase === 'discussion'), 'the next day');
   }
   await night(first, P);
-  console.log('✅ night: nobody alive is heard');
+  console.log('ok   night: nobody alive is heard');
 
   // Day: the dead only reach the dead
   assert.deepStrictEqual(await hears(first), [], 'one dead player talks to nobody');
@@ -141,7 +141,7 @@ async function main() {
   await emit(first.s, 'voiceLeave');
   assert.deepStrictEqual(await hears(second), []);
   assert.deepStrictEqual(await hears(first), []);
-  console.log('✅ day: the dead are heard only by the dead');
+  console.log('ok   day: the dead are heard only by the dead');
 }
 
-main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('❌', e); process.exit(1); });
+main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('FAIL', e); process.exit(1); });

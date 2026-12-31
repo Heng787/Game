@@ -375,6 +375,7 @@
         <button class="slab" data-action="quit"><span>Quit</span></button>
       </nav>
       <p class="version">Version ${esc(WWVersion.number)} · ${esc(WWVersion.date)}<span role="status" class="${versionBad ? 'warn' : ''}">${esc(versionNote)}</span></p>
+      <p class="version">Icons by the artists of <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC BY 3.0)</p>
     </div></div>`;
   }
 
@@ -419,7 +420,7 @@
   const section = (key, summary, body) => `<details data-k="${key}" ${openSec.has(key) ? 'open' : ''}><summary>${summary}</summary>${body}</details>`;
 
   function roleTile(r, k, edit) {
-    const head = `<span class="remoji">${r.emoji}</span><span class="rn">${r.name}</span><span class="pts">${signed(r.points)}</span>`;
+    const head = `<span class="ricon ${r.team}">${WWIcon(r.id)}</span><span class="rn">${r.name}</span><span class="pts">${signed(r.points)}</span>`;
     let main;
     if (edit && r.max === 1) main = `<button class="rpick" data-action="pick" data-role="${r.id}" aria-pressed="${k > 0}">${head}</button>`;
     else if (edit) {
@@ -436,7 +437,7 @@
   const villagerTile = (spare) => roleTile(ROLES.villager, spare, false).replace('<b>×', '<b>auto ×');
 
   /** Every card, to read. */
-  const allCards = () => section('all-cards', `📖 See all ${R.IDS.length} roles`,
+  const allCards = () => section('all-cards', `${WWIcon('apprentice')} See all ${R.IDS.length} roles`,
     `<div class="rgrid">${R.IDS.map((id) => roleTile(ROLES[id], 0, false)).join('')}</div>`);
 
   /** The host's role picker. Guests never see what is picked. */
@@ -445,7 +446,7 @@
     return Object.entries(R.TEAMS).map(([team, t]) => {
       const list = R.IDS.filter((id) => id !== 'villager' && ROLES[id].team === team);
       const k = list.reduce((a, id) => a + (counts[id] || 0), 0);
-      return section(`team-${team}`, `${t.emoji} ${t.name}${k ? ` · ${k}` : ''}`,
+      return section(`team-${team}`, `${WWIcon(t.icon)} ${t.name}${k ? ` · ${k}` : ''}`,
         `<div class="rgrid">${team === 'village' ? villagerTile(spare) : ''}${list.map((id) => roleTile(ROLES[id], counts[id] || 0, true)).join('')}</div>`);
     }).join('');
   }
@@ -462,8 +463,8 @@
 
     const players = S.players.map((p) => `
       <li class="${p.id === S.meId ? 'me' : ''}">
-        <span class="pname">${p.id === S.hostId ? '👑 ' : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>
-        ${p.wins > 0 ? `<span class="tag">🏆 ${p.wins}</span>` : ''}
+        <span class="pname">${p.id === S.hostId ? `${WWIcon('host')} ` : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>
+        ${p.wins > 0 ? `<span class="tag">${WWIcon('trophy')} ${p.wins}</span>` : ''}
         ${p.connected ? WWLink.badge(p.id) : '<span class="tag off">offline</span>'}
         ${p.walking ? '<span class="tag">in the village</span>' : ''}
         ${p.id !== S.meId && p.connected && !WWFriends.isFriend(p.friendId) ? `<button class="tiny" data-action="addFriend" data-id="${p.id}" aria-label="Add ${esc(p.name)} as a friend">+ Friend</button>` : ''}
@@ -494,8 +495,8 @@
         <h3>Room code</h3>
         <div class="room-code">${esc(S.code)}</div>
         <div class="row"><button data-action="copy">Copy invite link</button><button data-action="friends">Invite friends</button></div>
-        ${!isLocal ? '' : shareUrl ? '<p class="small muted">✅ The invite link works for friends anywhere.</p>'
-          : '<p class="small muted">⚠️ The friends link is not ready. Until it is, the invite link only works on this PC. If you just started the game, wait a few seconds.</p>'}
+        ${!isLocal ? '' : shareUrl ? `<p class="small muted">${WWIcon('check')} The invite link works for friends anywhere.</p>`
+          : `<p class="small muted">${WWIcon('warn')} The friends link is not ready. Until it is, the invite link only works on this PC. If you just started the game, wait a few seconds.</p>`}
       </div>
 
       <div class="panel">
@@ -512,10 +513,10 @@
         <div class="setting"><span>Reveal role on death</span>
           ${host ? `<button class="toggle ${st.revealOnDeath ? 'on' : ''}" data-action="revealDeath">${st.revealOnDeath ? 'On' : 'Off'}</button>` : `<b>${st.revealOnDeath ? 'On' : 'Off'}</b>`}
         </div>
-        ${timeRow('🤝 Day 1 talk', 'day1Sec', 30)}
-        ${timeRow('🗣️ Day talk', 'discussSec', 30)}
-        ${timeRow('🌙 Night', 'nightSec', 15)}
-        ${timeRow('⚖️ Vote', 'voteSec', 15)}
+        ${timeRow(`${WWIcon('hands')} Day 1 talk`, 'day1Sec', 30)}
+        ${timeRow(`${WWIcon('talk')} Day talk`, 'discussSec', 30)}
+        ${timeRow(`${WWIcon('moon')} Night`, 'nightSec', 15)}
+        ${timeRow(`${WWIcon('scales')} Vote`, 'voteSec', 15)}
       </div>
 
       ${host
@@ -526,13 +527,13 @@
   }
 
   const PHASE_TITLES = {
-    reveal: () => '🎭 Role Reveal',
-    night: () => `🌙 Night ${S.day}`,
-    announce: () => `☀️ Day ${S.day}`,
-    discussion: () => `🗣️ Day ${S.day} · Discuss`,
-    vote: () => `⚖️ Day ${S.day} · Vote`,
-    hunter: () => '🏹 Hunter',
-    over: () => '🏁 Game Over',
+    reveal: () => `${WWIcon('masks')} Role Reveal`,
+    night: () => `${WWIcon('moon')} Night ${S.day}`,
+    announce: () => `${WWIcon('sunrise')} Day ${S.day}`,
+    discussion: () => `${WWIcon('talk')} Day ${S.day} · Discuss`,
+    vote: () => `${WWIcon('scales')} Day ${S.day} · Vote`,
+    hunter: () => `${WWIcon('hunter')} Hunter`,
+    over: () => `${WWIcon('flag')} Game Over`,
   };
 
   function renderGame() {
@@ -557,11 +558,11 @@
     if (S.phase === 'over') return '';
     if (dead) {
       return S.ghost
-        ? '<div class="dead-banner">👻 You are the Ghost. <b>Stay muted on Discord</b>. You cannot speak or vote, but each day you may send one letter.</div>'
-        : '<div class="dead-banner">💀 You are dead. <b>Stay muted on Discord</b>. In-game chat and voice only reach the other dead.</div>';
+        ? `<div class="dead-banner">${WWIcon('ghost')} You are the Ghost. <b>Stay muted on Discord</b>. You cannot speak or vote, but each day you may send one letter.</div>`
+        : `<div class="dead-banner">${WWIcon('skull')} You are dead. <b>Stay muted on Discord</b>. In-game chat and voice only reach the other dead.</div>`;
     }
-    if (me.away) return '<div class="dead-banner">🚪 You are away from the village. You cannot talk or vote. You return after the vote.</div>';
-    if (me.silenced) return '<div class="dead-banner">🤐 You may not speak or chat today. <b>Stay muted on Discord</b>.</div>';
+    if (me.away) return `<div class="dead-banner">${WWIcon('door')} You are away from the village. You cannot talk or vote. You return after the vote.</div>`;
+    if (me.silenced) return `<div class="dead-banner">${WWIcon('spellcaster')} You may not speak or chat today. <b>Stay muted on Discord</b>.</div>`;
     return '';
   }
 
@@ -577,15 +578,15 @@
     else {
       const news = notes.some((n) => !readNotes.has(n));
       return `<div class="rolecard" data-action="card">
-        <div class="emoji">🂠</div><div class="rname">Your Role</div>
-        ${news ? '<div class="news">🔔 You have news</div>' : ''}
+        <div class="pic">${WWIcon('card')}</div><div class="rname">Your Role</div>
+        ${news ? `<div class="news">${WWIcon('bell')} You have news</div>` : ''}
         <div class="hint">Tap to reveal and keep it secret!</div></div>`;
     }
     const team = R.TEAMS[r.team];
     return `<div class="rolecard ${r.team}" data-action="card">
-      <div class="emoji">${r.emoji}</div>
+      <div class="pic">${WWIcon(r.id)}</div>
       <div class="rname">${r.name}</div>
-      <div class="small muted">${team.emoji} ${team.name} · ${signed(r.points)} points</div>
+      <div class="small muted">${WWIcon(team.icon)} ${team.name} · ${signed(r.points)} points</div>
       <p class="rdesc">${r.desc}</p>
       ${notes.map((n) => `<p class="rdesc"><b>${esc(n)}</b></p>`).join('')}
       <div class="hint">Tap to hide</div></div>`;
@@ -601,7 +602,7 @@
       const dis = opts.disabled ? opts.disabled(p) : false;
       const info = opts.info ? opts.info(p) : '';
       const extraCls = opts.cls ? opts.cls(p) : '';
-      const marks = marksOf(p).map((m) => `<span class="tag tone-${esc(m.tone)}">${esc(m.emoji)} ${esc(m.text)}</span>`).join('');
+      const marks = marksOf(p).map((m) => `<span class="tag tone-${esc(m.tone)}">${WWIcon(m.icon)} ${esc(m.text)}</span>`).join('');
       return `<button class="target ${sel ? 'selected' : ''} ${extraCls}" data-action="${opts.action}" data-id="${p.id}" ${opts.attrs || ''} aria-pressed="${sel}" ${dis ? 'disabled' : ''}>
         <span class="tname">${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>
         ${marks ? `<span class="marks">${marks}</span>` : ''}
@@ -618,7 +619,7 @@
         <div class="letters">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((l) => `<button data-action="letter" data-id="${l}">${l}</button>`).join('')}</div>`
       : '';
     const sent = letters.map((l) => `<span class="letter"><b>${esc(l.letter)}</b><small>Day ${esc(l.day)}</small></span>`).join('');
-    return `<div class="panel center"><h3>👻 Letters from the Ghost</h3>${sent ? `<div class="sent">${sent}</div>` : ''}${abc}</div>`;
+    return `<div class="panel center"><h3>${WWIcon('ghost')} Letters from the Ghost</h3>${sent ? `<div class="sent">${sent}</div>` : ''}${abc}</div>`;
   }
 
   function phasePanel(me) {
@@ -640,15 +641,15 @@
               `<ul class="log" style="text-align:left">${a.breakdown.map((b) => `<li>${esc(b.from)} → <b>${esc(b.to)}</b></li>`).join('')}</ul>`)}</div>`
           : '';
         return `<div class="panel announce">
-          <div class="atitle">${esc(a.title)}</div>
-          ${a.lines.map((l) => `<div class="aline">${esc(l)}</div>`).join('')}${bd}
+          <div class="atitle">${WWIcon.line(a.title)}</div>
+          ${a.lines.map((l) => `<div class="aline">${WWIcon.line(l)}</div>`).join('')}${bd}
           ${isHost() ? '<button class="ghost" style="margin-top:14px" data-action="skipStory">Skip the story</button>' : ''}</div>`;
       }
       case 'discussion': {
         const sk = S.skip;
         const first = S.firstDay;
         return `<div class="panel center">
-          <div class="bigicon">${first ? '🤝' : '🗣️'}</div>
+          <div class="bigicon">${WWIcon(first ? 'hands' : 'talk')}</div>
           <h2>${first ? 'Meet the village' : 'Talk it out!'}</h2>
           <p class="muted">${first ? 'Say hello and get to know each other. There is no vote today. Night begins when the timer ends.' : 'Share suspicions, defend yourself, catch the liars. Voting starts when the timer ends.'}</p>
           ${me.alive && !me.away ? `<button class="${sk.me ? '' : 'primary'} big" data-action="skip">${sk.me ? 'Cancel and keep talking' : first ? 'Ready for night' : 'Ready to vote'}</button>` : ''}
@@ -660,26 +661,26 @@
       case 'hunter': {
         if (S.hunterId === me.id) {
           return `<div class="panel">
-            <h2>🏹 You were killed — take aim!</h2>
+            <h2>${WWIcon('hunter')} You were killed — take aim!</h2>
             <p class="muted">Choose one player to take down with you.</p>
             ${targetGrid({ action: 'shoot', filter: (p) => p.alive && p.id !== me.id })}
             <button class="ghost big" style="margin-top:10px" data-action="shoot" data-id="">Don't shoot</button></div>`;
         }
-        return `<div class="panel center"><div class="bigicon">🏹</div>
+        return `<div class="panel center"><div class="bigicon">${WWIcon('hunter')}</div>
           <h2>${esc(pName(S.hunterId))}, the Hunter, is taking aim…</h2>
           <p class="muted">Someone is about to go down with them.</p></div>`;
       }
       case 'over': {
         const winners = S.winners || [];
-        const icon = { village: '🏡🎉', wolves: '🐺🌕', vampires: '🧛🌑', cult: '🕯️', lonewolf: '🌑', tanner: '😩', hoodlum: '🗡️', nobody: '🪦' };
+        const icon = { village: 'village', wolves: 'alphawolf', vampires: 'vampire', cult: 'cultleader', lonewolf: 'lonewolf', tanner: 'tanner', hoodlum: 'hoodlum', nobody: 'grave' };
         const roles = S.players.map((p) => {
           const r = ROLES[p.role];
-          return `<li><span class="pname">${esc(p.name)}</span>${r ? `<span class="tag ${teamTag[r.team]}">${r.emoji} ${r.name}</span>` : ''}</li>`;
+          return `<li><span class="pname">${esc(p.name)}</span>${r ? `<span class="tag ${teamTag[r.team]}">${WWIcon(r.id)} ${r.name}</span>` : ''}</li>`;
         }).join('');
         return `<div class="panel winner">
           ${winners.map((w, i) => `<div class="${i ? 'also' : ''}">
-            <div class="big-emoji">${icon[w.team] || '🏁'}</div>
-            <div class="wtitle">${esc(w.title)}</div>
+            <div class="winpic">${WWIcon(icon[w.team] || 'flag')}</div>
+            <div class="wtitle">${esc(w.title.replace(/^\{\w+\} /, ''))}</div>
             <p class="muted">${w.playerIds.map((id) => esc(pName(id))).join(', ')}</p></div>`).join('')}
           ${isHost() ? '<button class="primary big" data-action="lobby">Play again</button>' : '<p class="muted">Waiting for the host to start a new round…</p>'}
         </div>
@@ -695,11 +696,11 @@
 
   function nightPanel(me) {
     if (!me.alive || !S.night) {
-      return `<div class="panel center"><div class="bigicon">👻</div><h2>The night passes…</h2>
+      return `<div class="panel center"><div class="bigicon">${WWIcon('ghost')}</div><h2>The night passes…</h2>
         <p class="muted">Watch silently from the afterlife.</p></div>`;
     }
     if (!S.night.tasks.length) {
-      return `<div class="panel center"><div class="bigicon">🌙</div>
+      return `<div class="panel center"><div class="bigicon">${WWIcon('moon')}</div>
         <h2>Night time: stay silent</h2>
         <p class="muted">Mute or stay quiet on Discord. Wait for morning…</p></div>`;
     }
@@ -721,7 +722,7 @@
         selected: sel,
         disabled: () => locked,
         cls: (p) => (pickers(p.id).length ? 'wolfpick' : ''),
-        info: (p) => { const w = pickers(p.id); return w.length ? `🐺 ${w.join(', ')}` : ''; },
+        info: (p) => { const w = pickers(p.id); return w.length ? `${WWIcon('werewolf')} ${w.join(', ')}` : ''; },
       });
     }
     const sent = t.picked && sel.join() === t.picked.join();
@@ -754,7 +755,7 @@
       : v.mustSkip ? 'You must skip this vote.'
         : `Tap a player to vote. You can change your vote until voting ends.${v.canSkip ? '' : ' You cannot skip.'}`;
     return `<div class="panel">
-      <h2>⚖️ Who should be eliminated?</h2>
+      <h2>${WWIcon('scales')} Who should be eliminated?</h2>
       ${v.double ? '<p class="result">Two people are voted out today.</p>' : ''}
       <p class="muted">${how} (${Object.keys(votes).length} voted)</p>
       ${v.note ? `<p class="small"><b>${esc(v.note)}</b></p>` : ''}
@@ -763,7 +764,7 @@
         filter: (p) => p.alive && (targets.includes(p.id) || votersFor(p.id).length),
         selected: mine,
         disabled: (p) => !v.canVote || v.mustSkip || !targets.includes(p.id),
-        info: (p) => { const w = votersFor(p.id); return w.length ? `🗳️ ${w.length}: ${w.join(', ')}` : ''; },
+        info: (p) => { const w = votersFor(p.id); return w.length ? `${WWIcon('ballot')} ${w.length}: ${w.join(', ')}` : ''; },
       })}
       <button class="big ${mine === 'skip' ? 'primary' : ''}" style="margin-top:10px" data-action="vote" data-id="skip" ${v.canVote && (v.canSkip || v.mustSkip) ? '' : 'disabled'}>
         Skip vote${skipVoters.length ? ` (${skipVoters.length}: ${skipVoters.join(', ')})` : ''}</button>
@@ -772,20 +773,20 @@
 
   function playersPanel() {
     const counts = S.roleCounts
-      ? R.IDS.filter((id) => S.roleCounts[id] > 0).map((id) => `${S.roleCounts[id]} ${ROLES[id].emoji} ${S.roleCounts[id] > 1 ? plural(id) : ROLES[id].name}`).join(' · ')
+      ? R.IDS.filter((id) => S.roleCounts[id] > 0).map((id) => `${S.roleCounts[id]} ${WWIcon(id)} ${S.roleCounts[id] > 1 ? plural(id) : ROLES[id].name}`).join(' · ')
       : '';
     const hide = hideSecret();
     const items = S.players.map((p) => {
       const role = p.role && !(hide && p.alive) ? ROLES[p.role] : null;
-      let tags = role ? `<span class="tag ${teamTag[role.team]}">${role.emoji} ${role.name}</span>` : '';
-      tags += marksOf(p).map((m) => `<span class="tag tone-${esc(m.tone)}">${esc(m.emoji)} ${esc(m.text)}</span>`).join('');
-      if (p.away) tags += '<span class="tag">🚪 away</span>';
-      if (p.silenced) tags += '<span class="tag">🤐 silenced</span>';
-      if (p.wins > 0) tags += `<span class="tag">🏆 ${p.wins}</span>`;
+      let tags = role ? `<span class="tag ${teamTag[role.team]}">${WWIcon(role.id)} ${role.name}</span>` : '';
+      tags += marksOf(p).map((m) => `<span class="tag tone-${esc(m.tone)}">${WWIcon(m.icon)} ${esc(m.text)}</span>`).join('');
+      if (p.away) tags += `<span class="tag">${WWIcon('door')} away</span>`;
+      if (p.silenced) tags += `<span class="tag">${WWIcon('spellcaster')} silenced</span>`;
+      if (p.wins > 0) tags += `<span class="tag">${WWIcon('trophy')} ${p.wins}</span>`;
       tags += p.connected ? WWLink.badge(p.id) : '<span class="tag off">offline</span>';
       return `<li class="${p.id === S.meId ? 'me' : ''} ${p.alive ? '' : 'dead'}">
-        <span>${p.alive ? '🙂' : '💀'}</span>
-        <span class="pname">${p.id === S.hostId ? '👑 ' : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>${tags}</li>`;
+        <span class="${p.alive ? 'alive' : ''}">${WWIcon(p.alive ? 'dot' : 'skull')}</span>
+        <span class="pname">${p.id === S.hostId ? `${WWIcon('host')} ` : ''}${esc(p.name)}${p.id === S.meId ? ' (you)' : ''}</span>${tags}</li>`;
     }).join('');
     return `<div class="panel">
       <h3>Players · ${S.players.filter((p) => p.alive).length} alive</h3>
@@ -795,7 +796,7 @@
 
   function logPanel() {
     if (!S.log.length) return '';
-    return `<div class="panel">${section('log', '📜 Game log', `<ul class="log">${S.log.slice().reverse().map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`)}</div>`;
+    return `<div class="panel">${section('log', `${WWIcon('scroll')} Game log`, `<ul class="log">${S.log.slice().reverse().map((l) => `<li>${WWIcon.line(l)}</li>`).join('')}</ul>`)}</div>`;
   }
 
   function footer() {

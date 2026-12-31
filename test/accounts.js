@@ -50,7 +50,7 @@ async function main() {
   const proto = await page('10.0.0.2', 'Proto');
   assert.ok((await proto.ask('signUp', { username: '__proto__', password: 'other secret' })).ok);
   assert.ok((await proto.ask('friendRequest', { username: 'constructor' })).error);
-  console.log('✅ sign up: rules, one owner per name, no secrets on the disk');
+  console.log('ok   sign up: rules, one owner per name, no secrets on the disk');
 
   // Sessions
   const b = await page('10.0.0.3', '', up.session);
@@ -73,7 +73,7 @@ async function main() {
   assert.ok((await c.ask('resetPassword', { username: 'anna_1', code: up.recovery, password: 'fourth secret' })).error, 'a code works once');
   assert.ok((await d.ask('signOut')).ok);
   assert.strictEqual((await page('10.0.0.5', '', back.session)).hello.account, null);
-  console.log('✅ sign in: sessions, new password, recovery code, sign out');
+  console.log('ok   sign in: sessions, new password, recovery code, sign out');
 
   // An attacker tries one name from many pages. The owner still gets in.
   let slowed = 0;
@@ -89,7 +89,7 @@ async function main() {
   assert.ok(inn.ok, inn.error);
   const flood = await Promise.all(Array.from({ length: 30 }, async (_, i) => (await page('66.6.6.7')).ask('signIn', { username: `nobody${i}`, password: 'some guess' })));
   assert.ok(flood.some((r) => /Many players/.test(r.error)), 'only so many at once');
-  console.log('✅ limits: guessing is slowed, the owner is not locked out');
+  console.log('ok   limits: guessing is slowed, the owner is not locked out');
 
   // Friends who are away
   const bob = await page('10.0.0.7', 'Bob');
@@ -114,7 +114,7 @@ async function main() {
   assert.deepStrictEqual([h.messages.length, h.messages[8].text, h.messages[8].me], [9, 'message 8', false]);
   assert.strictEqual((await own2.ask('friendList')).friends[0].unread, 0);
   assert.ok((await own2.ask('dmHistory', { id: '__proto__' })).error);
-  console.log('✅ friends: requests, answers and messages wait for the next sign-in');
+  console.log('ok   friends: requests, answers and messages wait for the next sign-in');
 
   // A restart: a second copy reads the same file
   await wait(1300);
@@ -135,7 +135,7 @@ async function main() {
   assert.ok((await bob2.ask('deleteAccount', { password: 'bob secret 1' })).ok);
   assert.ok((await own2.ask('friendRequest', { username: 'bob' })).error);
   assert.ok(!fs.readFileSync(FILE, 'utf8').includes('"bob"'));
-  console.log('✅ remove, decline, delete');
+  console.log('ok   remove, decline, delete');
 
   process.on('exit', () => fs.rmSync(process.env.WW_DATA, { recursive: true, force: true }));
 
@@ -152,7 +152,7 @@ async function main() {
   assert.ok(createAccounts(dir).byName('fresh') === null, 'read only when needed');
   assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8')).users.length === 1);
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log('✅ file: restart, limits, damage set aside');
+  console.log('ok   file: restart, limits, damage set aside');
 }
 
-main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('❌', e); process.exit(1); });
+main().then(() => { server.close(); process.exit(0); }, (e) => { console.error('FAIL', e); process.exit(1); });

@@ -306,7 +306,7 @@ function startGame(room) {
   room.winners = null;
   room.announcement = null;
   room.ready = new Set();
-  addLog(room, `🎲 Game started with ${n} players.`);
+  addLog(room, `{dice} Game started with ${n} players.`);
   setPhase(room, 'reveal', DURATIONS.reveal, () => startFirstDay(room));
   return null;
 }
@@ -319,7 +319,7 @@ function startFirstDay(room) {
 function startNight(room) {
   Game.startNight(room);
   room.announcement = null;
-  addLog(room, `🌙 Night ${room.day} falls.`);
+  addLog(room, `{moon} Night ${room.day} falls.`);
   setPhase(room, 'night', room.settings.nightSec, () => resolveNight(room));
   endEarly(room);
 }
@@ -386,7 +386,7 @@ const readyCount = (room) => debaters(room).filter((p) => room.skipVotes.has(p.i
 function startDiscussion(room) {
   room.skipVotes = new Set();
   room.announcement = null;
-  addLog(room, `🗣️ Day ${room.day} discussion begins.`);
+  addLog(room, `{talk} Day ${room.day} discussion begins.`);
   setPhase(room, 'discussion', room.day === 1 ? room.settings.day1Sec : room.settings.discussSec, () => endDiscussion(room));
 }
 
@@ -900,7 +900,7 @@ setInterval(() => {
 }, 60000).unref();
 
 server.listen(PORT, () => {
-  console.log(`🐺 Werewolf server running at http://localhost:${PORT}`);
+  console.log(`Werewolf server running at http://localhost:${PORT}`);
 });
 
 module.exports = { server, rooms };

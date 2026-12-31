@@ -87,11 +87,11 @@ async function hostCases() {
   for (const [name, expected, goAway] of cases) {
     const ok = (await roomSurvives(goAway)) === expected;
     if (!ok) failed++;
-    console.log(`${ok ? '✅' : '❌'} ${name}: room should be ${expected ? 'kept' : 'deleted'}`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: room should be ${expected ? 'kept' : 'deleted'}`);
   }
   for (const [name, ok] of await hostCases()) {
     if (!ok) failed++;
-    console.log(`${ok ? '✅' : '❌'} ${name}`);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
   }
   server.close();
   process.exit(failed ? 1 : 0);

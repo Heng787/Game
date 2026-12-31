@@ -188,6 +188,6 @@ const TESTS = {
 
 let failed = 0;
 for (const [name, test] of Object.entries(TESTS)) {
-  try { test(); console.log(`✅ ${name}`); } catch (e) { failed++; console.log(`❌ ${name}\n${e.stack.split('\n').slice(0, 6).join('\n')}`); }
+  try { test(); console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n${e.stack.split('\n').slice(0, 6).join('\n')}`); }
 }
 process.exit(failed ? 1 : 0);

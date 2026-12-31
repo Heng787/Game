@@ -196,7 +196,7 @@ const TESTS = {
 
 let failed = 0;
 for (const id of R.IDS) {
-  try { assert.ok(TESTS[id], 'no test'); TESTS[id](); } catch (e) { failed++; console.log(`❌ ${id}: ${e.message.split('\n').slice(0, 6).join(' ')} ${(e.stack.match(/roles\.js:\d+/g) || []).slice(0, 3)}`); }
+  try { assert.ok(TESTS[id], 'no test'); TESTS[id](); } catch (e) { failed++; console.log(`FAIL ${id}: ${e.message.split('\n').slice(0, 6).join(' ')} ${(e.stack.match(/roles\.js:\d+/g) || []).slice(0, 3)}`); }
 }
-console.log(failed ? `${failed} roles failed` : `✅ All ${R.IDS.length} roles do what their card says`);
+console.log(failed ? `${failed} roles failed` : `ok   All ${R.IDS.length} roles do what their card says`);
 process.exit(failed ? 1 : 0);

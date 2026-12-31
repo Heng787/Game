@@ -14,7 +14,7 @@ const choices = require('./act.js');
 
 const ROOMS = 6, GAMES = 4;
 const NAMES = ['Alice', 'Bob', 'Cara', 'Dan', 'Eve', 'Finn', 'Gus', 'Hana', 'Ivy', 'Jon', 'Kim', 'Leo', 'Mia', 'Ned'];
-const fail = (msg) => { console.error('❌ FAIL:', msg); process.exit(1); };
+const fail = (msg) => { console.error('FAIL:', msg); process.exit(1); };
 const emit = (s, ev, data) => new Promise((res) => s.emit(ev, data || {}, res));
 const wins = {}, played = new Set();
 const seen = new Set();
@@ -33,7 +33,7 @@ function randomSetup(n) {
 
 // Which roles may hold a mark. The other marks belong to choices or results of any role held before.
 const HOLDERS = { 'Your pack': R.WOLVES, 'Fellow Mason': ['mason'], 'Fellow Vampire': ['vampire'], Werewolf: ['minion', 'seer'], 'Will die after the vote': ['vampire'] };
-const NAMED = /^(👑|💥 .+ fired|🏹 .+, the Hunter)/u; // the Prince and the Hunter show themselves
+const NAMED = /^(\{prince\}|\{blast\} .+ fired|\{hunter\} .+, the Hunter)/; // the Prince and the Hunter show themselves
 const ROLE_NAMES = new RegExp(`\\b(${R.IDS.map((id) => R.ROLES[id].name.replace(/\./g, '\\.')).join('|')})\\b`);
 
 function checkLeaks(name, s) {
@@ -112,7 +112,7 @@ async function playRoom(r) {
     wins[s.winner] = (wins[s.winner] || 0) + 1;
     Object.keys(s.roleCounts).forEach((id) => played.add(id));
     if (!s.winners.length || s.winner !== s.winners[0].team) fail('bad winners');
-    console.log(`✅ ${s.code}: ${n} players, ${s.day} days, won by ${s.winners.map((w) => w.team).join(' + ')}`);
+    console.log(`ok   ${s.code}: ${n} players, ${s.day} days, won by ${s.winners.map((w) => w.team).join(' + ')}`);
     await emit(host, 'backToLobby');
   }
   bots.forEach((b) => b.socket.close());
@@ -120,7 +120,7 @@ async function playRoom(r) {
 
 setTimeout(() => fail('timed out'), 55000).unref();
 Promise.all(Array.from({ length: ROOMS }, (_, r) => playRoom(r))).then(() => {
-  console.log(`🎉 ${games} games finished, ${played.size} of ${R.IDS.length} roles played. Wins:`, wins);
+  console.log(`${games} games finished, ${played.size} of ${R.IDS.length} roles played. Wins:`, wins);
   if (!beasts) fail('no werewolf ever turned');
   console.log(`Deaths seen: ${[...seen].sort().join(', ')}`);
   server.close();

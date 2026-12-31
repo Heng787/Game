@@ -68,7 +68,7 @@
   const find = (line) => RULES.find(([, r]) => r.test(line))?.[0];
   /** The recordings for one line of the game, in order, or null when it has none. */
   function clips(line) {
-    line = line.replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/\s+/g, ' ').trim();
+    line = line.replace(/^\{[a-z]+\} /, '').replace(/\p{Extended_Pictographic}|\u200d|\ufe0f/gu, '').replace(/\s+/g, ' ').trim();
     // With the role first: some stories end with the name, and a name may be anything.
     const role = line.match(ROLE), story = role && find(role[1]);
     if (story) return [story, roleClip(role[2])];
