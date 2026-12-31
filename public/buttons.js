@@ -43,7 +43,7 @@
     plain: '<circle cx="12" cy="12" r="3"/>',
   };
   const TASKS = {
-    attack: ['wolf', 'wolf2', 'wolf3', 'bite', 'poison'],
+    attack: ['wolf', 'wolf2', 'wolf3', 'bite', 'poison', 'huntress'],
     protect: ['bodyguard', 'priest', 'save'],
     love: ['cupid'],
   };

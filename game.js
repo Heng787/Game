@@ -55,7 +55,7 @@ function begin(room, counts, deck) {
   room.players.forEach((p, i) => { p.role = deck[i]; p.alive = true; });
   room.g = {
     seats: shuffle(room.players.map((p) => p.id)),
-    me: Object.fromEntries(room.players.map((p) => [p.id, { ...fresh(), notes: [], seen: {}, known: {}, letterDay: 0 }])),
+    me: Object.fromEntries(room.players.map((p) => [p.id, { ...fresh(), notes: [], seen: {}, known: {}, letterDay: 0, was: [] }])), // was: roles held before
     links: [], // pairs of lovers
     falls: [], // [a, b, cause]: when a dies, b dies too
     cause: {}, // player id -> how they died, see stories.js
@@ -63,35 +63,66 @@ function begin(room, counts, deck) {
     bites: [], wounds: [], // they die after the next vote
     silenced: new Set(), away: new Set(), revealed: new Set(),
     hunters: [], tanners: [], letters: [],
+    fallen: false, // has a Werewolf been eliminated yet?
     cub: false, sick: false, trouble: false, night: null,
   };
   learn(room);
 }
 
-/** Lasting knowledge of who is who. Kept once learned, also after that player dies. */
+/** What p knows about x because of their roles. */
+function tie(p, x) {
+  if (isPack(p) && isPack(x)) return { emoji: '🐺', text: 'Your pack', tone: 'red' };
+  if (p.role === 'vampire' && x.role === 'vampire') return { emoji: '🧛', text: 'Fellow Vampire', tone: 'purple' };
+  if (p.role === 'mason' && x.role === 'mason') return { emoji: '🧱', text: 'Fellow Mason', tone: 'good' };
+  if (p.role === 'minion' && isPack(x)) return { emoji: '🐺', text: 'Werewolf', tone: 'bad' };
+  return null;
+}
+const PAST = { 'Your pack': 'Was in your pack', 'Fellow Vampire': 'Was your fellow Vampire', 'Fellow Mason': 'Was your fellow Mason', Werewolf: 'Was a Werewolf' };
+
+/** Lasting knowledge of who is who. Kept after that player dies; marked as past when a role was stolen or switched. */
 function learn(room) {
-  const all = living(room);
-  for (const p of all) {
+  for (const p of living(room)) {
     const known = mine(room, p).known;
-    for (const x of all) {
+    for (const x of room.players) {
       if (x === p) continue;
-      if (isPack(p) && isPack(x)) known[x.id] = { emoji: '🐺', text: 'Your pack', tone: 'red' };
-      if (p.role === 'vampire' && x.role === 'vampire') known[x.id] = { emoji: '🧛', text: 'Fellow Vampire', tone: 'purple' };
-      if (p.role === 'mason' && x.role === 'mason') known[x.id] = { emoji: '🧱', text: 'Fellow Mason', tone: 'good' };
-      if (p.role === 'minion' && isPack(x)) known[x.id] = { emoji: '🐺', text: 'Werewolf', tone: 'bad' };
+      const now = tie(p, x), old = known[x.id];
+      if (now && x.alive) known[x.id] = now;
+      else if (old && old.text !== now?.text && PAST[old.text]) known[x.id] = { emoji: old.emoji, text: PAST[old.text], tone: 'info' };
     }
   }
 }
 
-/** Give a player a new role with fresh powers. */
-function become(room, p, role, why) {
-  p.role = role;
-  Object.assign(mine(room, p), fresh());
-  note(room, p, `${why} You are now ${withArticle(role)}.`);
-  const mates = isPack(p) ? isPack : role === 'vampire' ? (x) => x.role === 'vampire' : null;
-  if (mates) for (const x of others(room, p)) if (mates(x)) note(room, x, `${p.name} has joined you and is now one of the ${role === 'vampire' ? 'Vampires' : 'pack'}.`);
+const groupOf = (role) => (R.WOLVES.includes(role) ? 'pack' : role === 'vampire' ? 'Vampires' : null);
+/** Give players new roles with fresh powers, all at the same moment: [[player, role, why]]. */
+function recast(room, changes) {
+  const g = room.g, before = changes.map(([p]) => p.role);
+  changes.forEach(([p, role], i) => {
+    p.role = role;
+    Object.assign(mine(room, p), fresh());
+    mine(room, p).was.push(before[i]);
+    // Bonds of the old role end with it. Lovers stay lovers.
+    g.falls = g.falls.filter(([a, b, how]) => !(how === 'fear' && a === p.id) && !(how === 'bond' && b === p.id));
+  });
+  // A cult follows its leader's role.
+  const old = changes[before.indexOf('cultleader')]?.[0], next = changes.find(([, role]) => role === 'cultleader')?.[0];
+  if (old && old !== next) {
+    const cult = g.cult[old.id];
+    delete g.cult[old.id];
+    if (cult && next) { cult.delete(next.id); g.cult[next.id] = cult; }
+  }
+  changes.forEach(([p, role, why], i) => {
+    note(room, p, `${why} You are now ${withArticle(role)}.`);
+    const from = groupOf(before[i]), to = groupOf(role);
+    if (from === to) return;
+    for (const x of others(room, p)) {
+      if (changes.some(([c]) => c === x)) continue; // they learn it from their own new role
+      if (from && groupOf(x.role) === from) note(room, x, `${p.name} is no longer one of the ${from}.`);
+      if (to && groupOf(x.role) === to) note(room, x, `${p.name} has joined you and is now one of the ${to}.`);
+    }
+  });
   learn(room);
 }
+const become = (room, p, role, why) => recast(room, [[p, role, why]]);
 
 // ---------------------------------------------------------------- night tasks
 /** Pack members who wake tonight. Fang Face sleeps after his first night while another one lives. */
@@ -115,7 +146,7 @@ function lead(room, task) {
 
 /*
  * title, hint, targets(room, p) -> players; need: how many (default 1);
- * first: only on the first night with the role; once: one use per game, may be skipped;
+ * first: only on the first night with the role; once: one use per game, may be skipped; when(room): only then;
  * look(room, target) -> [result text, mark]: shown at once.
  */
 const seen = (emoji, text, tone) => ({ emoji, text, tone });
@@ -166,6 +197,13 @@ const TASKS = {
   priest: { title: 'Bless a player', hint: 'Once per game: they cannot be eliminated tonight.', once: true, targets: living },
   save: { title: 'Save a player', hint: 'Once per game: they cannot be eliminated tonight.', once: true, targets: living },
   poison: { title: 'Eliminate a player', hint: 'Once per game: they die tonight, unless someone protects them.', once: true, targets: others },
+  huntress: { title: 'Hunt a player', hint: 'Once per game: they are eliminated tonight, unless someone protects them.', once: true, targets: others },
+  recruit: {
+    title: 'Turn a player into a Werewolf', hint: 'Once per game: a fellow Werewolf has fallen, so you may recruit a new one.', once: true,
+    when: (room) => room.g.fallen, targets: prey,
+  },
+  robber: { title: 'Steal a role', hint: 'Once per game: at the end of the night you take over their role and team, and they become a Villager.', once: true, targets: others },
+  jester: { title: 'Switch two roles', hint: 'Once per game: at the end of the night these two players switch roles.', once: true, need: 2, targets: others },
   spellcaster: { title: 'Silence a player', hint: 'They cannot speak or chat tomorrow.', targets: others },
   oldhag: { title: 'Send a player away', hint: 'Werewolves cannot eliminate them tonight. Tomorrow they are away until the vote is over.', targets: others },
   trouble: { title: 'Stir up trouble', hint: 'Once per game: two players are voted out tomorrow.', once: true, need: 0, targets: () => [] },
@@ -174,7 +212,9 @@ const TASKS = {
     targets: (room, p) => others(room, p).filter((x) => !room.g.cult[p.id]?.has(x.id)),
   },
 };
-const ROLE_TASKS = { witch: ['save', 'poison'], troublemaker: ['trouble'], vampire: ['bite'] };
+const ROLE_TASKS = { witch: ['save', 'poison'], troublemaker: ['trouble'], vampire: ['bite'], alphawolf: ['recruit'] };
+/** Does this role wake up at night to do something? The Insomniac hears it. */
+const wakes = (role) => R.WOLVES.includes(role) || !!TASKS[role] || !!ROLE_TASKS[role];
 
 function taskIds(room, p) {
   const n = room.g.night, me = mine(room, p);
@@ -186,7 +226,7 @@ function taskIds(room, p) {
     if (living(room).some((x) => x.role === 'bigbad')) ids.push('wolf3');
   }
   for (const id of ROLE_TASKS[p.role] || (TASKS[p.role] ? [p.role] : [])) {
-    if ((TASKS[id].first && me.nights !== 1) || me.used[id]) continue;
+    if ((TASKS[id].first && me.nights !== 1) || me.used[id] || (TASKS[id].when && !TASKS[id].when(room))) continue;
     ids.push(id);
   }
   return ids;
@@ -217,7 +257,14 @@ function startNight(room) {
     const pool = Object.keys(room.roleCounts).filter((r) => r !== 'drunk' && r !== 'ghost');
     for (const p of living(room)) if (p.role === 'drunk') become(room, p, pickOne(pool), 'You sobered up.');
   }
-  for (const p of living(room)) mine(room, p).nights++;
+  for (const p of living(room)) {
+    mine(room, p).nights++;
+    if (p.role !== 'insomniac') continue;
+    const near = neighbors(room, p.id).map((id) => getP(room, id)), names = near.map((x) => x.name);
+    note(room, p, near.some((x) => wakes(x.role))
+      ? `Night ${room.day}: you woke up. ${names.length > 1 ? `${names.join(' or ')}, or both,` : names[0]} must have a night role.`
+      : `Night ${room.day}: you slept well. ${names.length > 1 ? `Neither ${names.join(' nor ')} has` : `${names[0]} does not have`} a night role.`);
+  }
   const pack = livingPack(room);
   const tooWeak = pack.length === 1 && pack[0].role === 'fruitbrute';
   const hunt = pack.length > 0 && !g.sick && !tooWeak;
@@ -298,6 +345,7 @@ function kill(room, ids, cause = 'vote') {
     if (p.role === 'hunter') g.hunters.push(p.id);
     if (p.role === 'tanner') g.tanners.push(p.id);
     if (p.role === 'wolfcub') g.cub = true;
+    if (isPack(p)) g.fallen = true;
   }
   // Roles are inherited last, so nobody inherits while dying in the same moment.
   for (const p of living(room)) {
@@ -360,6 +408,18 @@ function resolveNight(room) {
     note(room, getP(room, id), 'You are now in a cult.');
   }
   if (list('trouble').length) g.trouble = true;
+  // Roles change hands before anyone dies: first the Robber, then the Jester, then the Alpha Wolf.
+  for (const [p, [id]] of list('robber')) {
+    const t = getP(room, id);
+    recast(room, [[p, t.role, `You stole the role of ${t.name}.`], [t, 'villager', 'Your role was stolen in the night.']]);
+  }
+  for (const [p, ids] of list('jester')) {
+    const [a, b] = ids.map((id) => getP(room, id)), why = 'Your role was switched in the night.';
+    note(room, p, `You switched the roles of ${a.name} and ${b.name}.`);
+    recast(room, [[a, b.role, why], [b, a.role, why]]);
+  }
+  const recruits = chosen('recruit');
+  for (const id of recruits) if (!isPack(getP(room, id))) become(room, getP(room, id), 'werewolf', 'The Alpha Wolf bit you, and let you live.');
 
   const hidden = new Set(chosen('oldhag'));
   const guards = list('bodyguard');
@@ -369,7 +429,7 @@ function resolveNight(room) {
   for (const p of living(room)) if (p.role === 'ghost') doom(p.id, 'ghost');
   for (const id of victims) {
     const v = getP(room, id);
-    if (hidden.has(id)) continue;
+    if (hidden.has(id) || recruits.includes(id)) continue; // the pack does not eat its newest member
     if (safe.has(id)) {
       for (const [b, [t]] of guards) if (t === id && ++mine(room, b).stops >= 2) doom(b.id, 'guard');
     } else if (v.role === 'cursed') become(room, v, 'werewolf', 'The Werewolves attacked you, and the curse woke up.');
@@ -380,6 +440,7 @@ function resolveNight(room) {
     }
   }
   for (const id of chosen('poison')) if (!safe.has(id)) doom(id, 'poison');
+  for (const id of chosen('huntress')) if (!safe.has(id)) doom(id, 'hunted');
   if (bitten && !safe.has(bitten)) g.bites.push(bitten);
 
   const silenced = chosen('spellcaster');

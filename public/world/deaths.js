@@ -706,7 +706,7 @@ export function createDeaths({ scene, camera, low, people }) {
       let wait = hanged.length ? FALL + 0.5 : 0;
       for (const x of list) {
         const slot = hanged.indexOf(x);
-        x.p.scene = { p: x.p, cause: slot < 0 && !(Object.hasOwn(FX, x.cause)) ? 'fall' : x.cause, beast: x.beast, slot, t: slot < 0 ? -wait : 0, rate: 1, owed: 0, lift: 0.75, fx: [], top: new THREE.Vector3(x.p.x, 1.9, x.p.z), mid: new THREE.Vector3(), head: new THREE.Vector3(), change: null, pale: null };
+        x.p.scene = { p: x.p, cause: x.cause === 'hunted' ? 'shot' : slot < 0 && !(Object.hasOwn(FX, x.cause)) ? 'fall' : x.cause, beast: x.beast, slot, t: slot < 0 ? -wait : 0, rate: 1, owed: 0, lift: 0.75, fx: [], top: new THREE.Vector3(x.p.x, 1.9, x.p.z), mid: new THREE.Vector3(), head: new THREE.Vector3(), change: null, pale: null };
         if (slot < 0) wait += 0.45;
         live.add(x.p);
       }

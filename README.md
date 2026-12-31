@@ -86,9 +86,14 @@ Villager, Mason (up to 3), Werewolf and Vampire can be added more than once.
 | 👻 **Ghost** | Villager | +2 | You are eliminated on the first night. Each day you may send the village a single letter. You cannot speak or vote. |
 | 🧪 **Witch** | Villager | +4 | Once per game you may save a player at night, and once per game you may eliminate one. |
 | 🤐 **Spellcaster** | Villager | +1 | Each night, choose a player who may not speak or chat the following day. |
+| 🧝‍♀️ **Huntress** | Villager | +3 | One night per game, choose a player to be eliminated. |
+| 🥱 **Insomniac** | Villager | -1 | You wake up at night if a player sitting next to you has a night role. You are not told who it is, or which role. |
+| 💰 **Robber** | Villager | -2 | One night per game, choose a player and steal their role. You take over their role and team, and they become a Villager. |
+| 🃏 **Jester** | Villager | -1 | One night per game, choose 2 other players. They switch roles with each other. |
 | 🎩 **Mayor** | Villager | +2 | Your vote counts twice. |
 | 🖋️ **Virginia Woolf** | Villager | -2 | On the first night, choose a player to be afraid of you. If you are eliminated, that player is eliminated too. |
 | 🤪 **Village Idiot** | Villager | +2 | You always vote for someone. You cannot choose to skip. |
+| 🌕 **Alpha Wolf** | Werewolf | -8 | You wake with the other Werewolves. Once a fellow Werewolf has been eliminated, you may turn one player into a Werewolf, one night per game. |
 | 🔥 **Troublemaker** | Villager | -3 | One night per game, you may stir up trouble: two players are voted out the next day. |
 | 💪 **Tough Guy** | Villager | +3 | If the Werewolves attack you, you survive until the end of the following day. |
 | 🧙‍♀️ **Old Hag** | Villager | +1 | Each night, choose a player to leave the village the next day. They cannot talk or vote, and the Werewolves cannot eliminate them that night. They return after the vote. |
@@ -176,7 +181,7 @@ Railway and Fly.io also work. Don't use serverless hosts (Vercel or Netlify func
 server.js          Game server: rooms, phases, timers, secret-safe state
 game.js            The rules: night powers, deaths, votes, wins
 stories.js         How each death is told, on screen and by the narrator
-public/roles.js    All 41 role cards and the balance points
+public/roles.js    All 46 role cards and the balance points
 public/index.html  Page shell
 public/app.js      Player UI (lobby, role card, night actions, voting, narrator)
 public/style.css   Styling (mobile-first, dark night / day themes)

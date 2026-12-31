@@ -29,6 +29,7 @@
   let S = null; // latest state from the server
   let offset = 0; // server clock - local clock
   let cardOpen = false;
+  const readNotes = new Set(); // notes already seen on the open role card
   const openSec = new Set(['team-village', 'team-wolves', 'team-vampires', 'team-cult']); // <details> that stay open across renders
   const infoOpen = new Set(); // role cards showing their text
   let picks = {}; // "day:task" -> players selected, before they are confirmed
@@ -263,7 +264,7 @@
     if (key === lastKey) return;
     lastKey = key;
     scrollTopNext = true;
-    if (s.phase === 'lobby' || s.phase === 'reveal') { cardOpen = false; picks = {}; }
+    if (s.phase === 'lobby' || s.phase === 'reveal') { cardOpen = false; picks = {}; readNotes.clear(); }
     if (s.phase === 'lobby') WWSettings.stopSpeaking();
     if (!prev) return; // don't narrate when (re)joining mid-phase
     const me = s.players.find((p) => p.id === s.meId);
@@ -569,9 +570,13 @@
   function roleCard(me) {
     const r = ROLES[me.role];
     if (!r) return '';
-    if (!cardOpen) {
+    const notes = S.notes || [];
+    if (cardOpen) notes.forEach((n) => readNotes.add(n));
+    else {
+      const news = notes.some((n) => !readNotes.has(n));
       return `<div class="rolecard" data-action="card">
         <div class="emoji">🂠</div><div class="rname">Your Role</div>
+        ${news ? '<div class="news">🔔 You have news</div>' : ''}
         <div class="hint">Tap to reveal and keep it secret!</div></div>`;
     }
     const team = R.TEAMS[r.team];
@@ -580,7 +585,7 @@
       <div class="rname">${r.name}</div>
       <div class="small muted">${team.emoji} ${team.name} · ${signed(r.points)} points</div>
       <p class="rdesc">${r.desc}</p>
-      ${(S.notes || []).map((n) => `<p class="rdesc"><b>${esc(n)}</b></p>`).join('')}
+      ${notes.map((n) => `<p class="rdesc"><b>${esc(n)}</b></p>`).join('')}
       <div class="hint">Tap to hide</div></div>`;
   }
 

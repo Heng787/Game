@@ -56,7 +56,7 @@ function checkLeaks(name, s) {
   const prince = (p) => p.role === 'prince' && room.g.revealed.has(p.id);
   for (const p of s.players) {
     if (p !== me && p.role && !prince(p) && (p.alive || !s.settings.revealOnDeath)) fail(`${who} sees that ${p.name} is ${p.role}`);
-    for (const m of p.marks) if (HOLDERS[m.text] && !HOLDERS[m.text].includes(me.role)) fail(`${who} has the mark "${m.text}" on ${p.name}`);
+    for (const m of p.marks) if (HOLDERS[m.text] && ![me.role, ...(m.text === 'Werewolf' ? room.g.me[me.id].was : [])].some((r) => HOLDERS[m.text].includes(r))) fail(`${who} has the mark "${m.text}" on ${p.name}`);
   }
   if (s.night && s.night.packVotes && !R.WOLVES.includes(me.role) && me.role !== 'vampire') fail(`${who} sees the pack's votes`);
   if (s.ghost && me.role !== 'ghost') fail(`${who} may write letters`);

@@ -36,9 +36,14 @@
     cultleader: ['Cult Leader', '🕯️', 'cult', 1, 1, 'Each night, choose a player to join your cult. You win alone if every living player is in it. You look like a Villager to the Seer, Aura Seer and P.I.'],
     bomber: ['Mad Bomber', '💣', 'village', -2, 1, 'If you are eliminated, the players sitting next to you, one on each side, are eliminated too.'],
     hoodlum: ['Hoodlum', '🗡️', 'village', 0, 1, 'On the first night, choose 2 players. You win if both are eliminated and you are still alive when the game ends.'],
+    huntress: ['Huntress', '🧝‍♀️', 'village', 3, 1, 'One night per game, choose a player to be eliminated.'],
+    insomniac: ['Insomniac', '🥱', 'village', -1, 1, 'You wake up at night if a player sitting next to you has a night role. You are not told who it is, or which role.'],
+    robber: ['Robber', '💰', 'village', -2, 1, 'One night per game, choose a player and steal their role. You take over their role and team, and they become a Villager.'],
+    jester: ['Jester', '🃏', 'village', -1, 1, 'One night per game, choose 2 other players. They switch roles with each other.'],
     minion: ['Minion', '🦹', 'wolves', -6, 1, 'You know who the Werewolves are, but you do not wake up with them. They can still eliminate you by mistake.'],
     sorceress: ['Sorceress', '🧿', 'wolves', -3, 1, 'Each night, look for the Seer. You are on the Werewolf team, but the Seer and P.I. see you as a Villager.'],
     werewolf: ['Werewolf', '🐺', 'wolves', -6, 20, 'Each night, wake with the other Werewolves and choose a player to eliminate.'],
+    alphawolf: ['Alpha Wolf', '🌕', 'wolves', -8, 1, 'You wake with the other Werewolves. Once a fellow Werewolf has been eliminated, you may turn one player into a Werewolf, one night per game.'],
     lonewolf: ['Lone Wolf', '🌑', 'wolves', -5, 1, 'You wake with the other Werewolves, but you only win if you are the last player alive.'],
     bigbad: ['Big Bad Wolf', '👹', 'wolves', -9, 1, 'You wake with the other Werewolves. While you live, the pack may also eliminate a neighbor of its victim.'],
     wolfcub: ['Wolf Cub', '🐾', 'wolves', -8, 1, 'You wake with the other Werewolves. If you are eliminated, the pack eliminates two players the following night.'],
@@ -56,7 +61,7 @@
     vampires: { name: 'Vampire team', emoji: '🧛' }, cult: { name: 'Cult', emoji: '🕯️' },
   };
   /** Real werewolves: they wake with the pack, and the village must eliminate them all. Not the Minion or Sorceress. */
-  const WOLVES = ['werewolf', 'lonewolf', 'bigbad', 'wolfcub', 'direwolf', 'fangface', 'fruitbrute', 'wolverine'];
+  const WOLVES = ['werewolf', 'alphawolf', 'lonewolf', 'bigbad', 'wolfcub', 'direwolf', 'fangface', 'fruitbrute', 'wolverine'];
 
   /** Picked roles as clean counts, without villagers: they fill the empty places. */
   function clean(counts) {

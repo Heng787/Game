@@ -131,11 +131,54 @@ const TESTS = {
     r = make(); G.kill(r, ['c', 'b']); eq(won(r), 'village:cde');
     r = make(); G.kill(r, ['c', 'd', 'a']); eq(won(r), 'wolves:b');
   },
+  huntress() {
+    const r = game('huntress', W, V, V, V, V); refuse(r, 'a', 'huntress', 'a'); act(r, 'a', 'huntress', 'c'); const news = G.resolveNight(r);
+    eq(alive(r), 'abdef'); assert.match(news.lines.join(), /C was hunted down/); night(r); eq(tasks(r, 'a'), '');
+    const s = game('huntress', W, 'bodyguard', V, V); act(s, 'c', 'bodyguard', 'd'); act(s, 'a', 'huntress', 'd'); G.resolveNight(s); eq(alive(s), 'abcde');
+    const k = game('huntress', W, V, V); eq(G.act(k, P(k, 'a'), { task: 'huntress', skip: true }), null); G.resolveNight(k); night(k); eq(tasks(k, 'a'), 'huntress'); // skipping keeps it
+  },
+  insomniac() {
+    const r = game('insomniac', V, 'seer', W, V, V); eq(tasks(r, 'a'), ''); assert.match(notes(r, 'a'), /slept well. Neither . nor . has/); // b and f are plain
+    G.resolveNight(r); G.kill(r, ['b']); night(r); assert.match(notes(r, 'a'), /Night 2: you woke up. . or ., or both/); // now next to the Seer
+    for (const [role, up] of [[W, 1], ['witch', 1], ['vampire', 1], ['cupid', 1], ['alphawolf', 1], ['robber', 1], ['minion', 0], ['mason', 0], ['hunter', 0]]) {
+      eq(/woke up/.test(notes(game('insomniac', role, W, V, V), 'a')), !!up, role);
+    }
+  },
+  robber() {
+    let r = game('robber', W, 'seer', V, V, V); act(r, 'a', 'robber', 'c'); act(r, 'c', 'seer', 'b'); G.resolveNight(r);
+    eq(P(r, 'a').role + P(r, 'c').role, 'seervillager'); assert.match(notes(r, 'a'), /stole the role of C.*the Seer/); assert.match(notes(r, 'c'), /stolen.*a Villager/); assert.ok(!/\bA\b/.test(notes(r, 'c'))); // not told by whom
+    night(r); eq(tasks(r, 'a'), 'seer'); eq(tasks(r, 'c'), '');
+    r = game('robber', W, W, V, V, V); act(r, 'a', 'robber', 'b'); act(r, 'b', 'wolf', 'd'); act(r, 'c', 'wolf', 'd'); G.resolveNight(r); // steals from the pack
+    eq(P(r, 'a').role + P(r, 'b').role, 'werewolfvillager'); eq(alive(r), 'abcef'); eq(marks(r, 'a', 'c') + marks(r, 'c', 'a'), 'Your packYour pack');
+    eq(marks(r, 'b', 'c') + marks(r, 'c', 'b'), 'Was in your packWas in your pack'); eq(marks(r, 'b', 'a'), ''); assert.match(notes(r, 'c'), /A has joined you/); assert.match(notes(r, 'c'), /B is no longer one of the pack/);
+    G.kill(r, ['c', 'e']); G.kill(r, ['f']); eq(won(r), 'wolves:ac'); // the thief wins with the pack, the robbed player does not
+    r = game('robber', W, 'direwolf', V, V, V); act(r, 'c', 'direwolf', 'd'); act(r, 'a', 'robber', 'c'); G.resolveNight(r); G.kill(r, ['d']); eq(alive(r), 'abcef'); night(r); eq(tasks(r, 'a'), 'wolf,direwolf'); // the old bond is gone
+    r = game('robber', W, 'witch', V, V, V); act(r, 'a', 'robber', 'c'); act(r, 'b', 'wolf', 'c'); G.resolveNight(r); eq(P(r, 'a').role + alive(r), 'witchabdef'); // the robbed player dies as a Villager
+    eq(P(r, 'c').role, V);
+  },
+  jester() {
+    let r = game('jester', W, 'seer', V, V, V); refuse(r, 'a', 'jester', 'a', 'b'); refuse(r, 'a', 'jester', 'b'); act(r, 'a', 'jester', 'b', 'c'); G.resolveNight(r);
+    eq(P(r, 'b').role + P(r, 'c').role, 'seerwerewolf'); eq(P(r, 'a').role, 'jester'); eq(won(r), ''); night(r); eq(tasks(r, 'a'), ''); eq(tasks(r, 'b'), 'seer'); eq(tasks(r, 'c'), 'wolf');
+    eq(marks(r, 'b', 'c') + marks(r, 'c', 'b'), ''); assert.match(notes(r, 'b'), /switched in the night. You are now the Seer/);
+    r = game('jester', V, W, W, V, V); act(r, 'a', 'jester', 'b', 'c'); G.resolveNight(r); eq(marks(r, 'c', 'b') + marks(r, 'b', 'c'), ''); eq(marks(r, 'd', 'c') + marks(r, 'd', 'b'), 'Was in your packYour pack');
+    r = game('jester', W, W, 'minion', V, V, V); G.kill(r, ['c']); act(r, 'a', 'jester', 'b', 'd'); G.resolveNight(r); eq(marks(r, 'b', 'c') + marks(r, 'b', 'd'), 'Was in your packWerewolf'); // a wolf who becomes the Minion
+    r = game('jester', 'cultleader', V, W, V, V); act(r, 'b', 'cultleader', 'e'); act(r, 'a', 'jester', 'b', 'c'); G.resolveNight(r); eq(marks(r, 'c', 'e') + marks(r, 'b', 'e'), 'In your cult'); // the cult follows its leader's role
+    r = game('jester', 'robber', 'seer', W, V, V); act(r, 'b', 'robber', 'c'); act(r, 'a', 'jester', 'b', 'e'); G.resolveNight(r); eq(P(r, 'b').role + P(r, 'c').role + P(r, 'e').role, 'villagervillagerseer'); // Robber first
+  },
   minion() { const r = game('minion', W, V, V, V); eq(marks(r, 'a', 'b'), 'Werewolf'); eq(marks(r, 'b', 'a') + tasks(r, 'a'), ''); act(r, 'b', 'wolf', 'a'); G.kill(r, ['c', 'd']); G.kill(r, ['e']); eq(won(r), 'wolves:ab'); },
   sorceress() { const r = game('sorceress', 'seer', W, V, V); act(r, 'a', 'sorceress', 'b'); eq(result(r, 'a'), 'B is the Seer.'); G.resolveNight(r); night(r); act(r, 'a', 'sorceress', 'c'); eq(result(r, 'a'), 'C is not the Seer.'); eq(marks(r, 'a', 'c'), 'Not the Seer'); },
   werewolf() {
     const r = game(W, W, V, V, V, V); eq(marks(r, 'a', 'b'), 'Your pack'); refuse(r, 'a', 'wolf', 'b'); refuse(r, 'c', 'wolf', 'd');
     act(r, 'a', 'wolf', 'c'); act(r, 'b', 'wolf', 'd'); eq(G.nightDone(r), false); act(r, 'b', 'wolf', 'c'); eq(G.nightDone(r), true); G.resolveNight(r); eq(alive(r), 'abdef');
+  },
+  alphawolf() {
+    let r = game('alphawolf', W, V, 'seer', V, V, V); eq(tasks(r, 'a'), 'wolf'); eq(marks(r, 'b', 'a'), 'Your pack'); G.resolveNight(r); vote(r, 'cb'); night(r);
+    eq(tasks(r, 'a'), 'wolf,recruit'); refuse(r, 'a', 'recruit', 'a'); act(r, 'a', 'wolf', 'c'); eq(G.nightDone(r), false); act(r, 'a', 'recruit', 'd'); act(r, 'd', 'seer', 'e'); eq(G.nightDone(r), true); const news = G.resolveNight(r);
+    eq(P(r, 'd').role, W); eq(alive(r), 'adefg'); eq(marks(r, 'd', 'a') + marks(r, 'a', 'd'), 'Your packYour pack'); eq(marks(r, 'd', 'b'), ''); assert.ok(!/\bD\b/.test(news.lines.join() + news.say)); // the village hears nothing
+    night(r); eq(tasks(r, 'a'), 'wolf'); eq(tasks(r, 'd'), 'wolf'); G.kill(r, ['e', 'f']); eq(won(r), 'wolves:abd');
+    r = game('alphawolf', W, V, V, V, V); G.kill(r, ['b']); night(r); act(r, 'a', 'wolf', 'c'); act(r, 'a', 'recruit', 'c'); G.resolveNight(r); eq(alive(r) + P(r, 'c').role, 'acdefwerewolf'); // recruited, so not eaten
+    r = game('alphawolf', V, V, V); G.resolveNight(r); vote(r, 'bc'); night(r); eq(tasks(r, 'a'), 'wolf'); // no fellow Werewolf has fallen
+    r = game('alphawolf', W, V, V, V, V); G.kill(r, ['b']); night(r); G.act(r, P(r, 'a'), { task: 'recruit', skip: true }); G.resolveNight(r); night(r); eq(tasks(r, 'a'), 'wolf,recruit');
   },
   lonewolf() { const r = game('lonewolf', W, V, V, V); eq(tasks(r, 'a'), 'wolf'); G.kill(r, ['b']); G.kill(r, ['c', 'd']); eq(won(r), ''); G.kill(r, ['e']); eq(won(r), 'lonewolf:a'); },
   bigbad() { const r = game('bigbad', V, V, V, V, V); act(r, 'a', 'wolf', 'c'); refuse(r, 'a', 'wolf3', 'f'); act(r, 'a', 'wolf3', 'b'); G.resolveNight(r); eq(alive(r), 'adef'); },
