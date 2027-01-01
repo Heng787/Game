@@ -9,7 +9,8 @@
   const teamTag = { village: 'good', wolves: 'wolf', vampires: 'tone-purple', cult: 'tone-green' };
 
   // ------------------------------------------------------------ state
-  const socket = io();
+  // WebSocket first: Vercel cannot do long-polling. Polling stays as the plan B for networks that block WebSocket.
+  const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
   const $app = document.getElementById('app');
   const $toast = document.getElementById('toast');
   const LS = window.localStorage;

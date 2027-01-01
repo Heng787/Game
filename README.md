@@ -178,7 +178,9 @@ Your PC has to stay on during the game.
 
 > The free plan sleeps after 15 minutes with nobody connected and takes about a minute to wake up. Render may also restart it at any time, which ends games in progress. Rooms are kept in memory only.
 
-Railway and Fly.io also work. Don't use serverless hosts (Vercel or Netlify functions): the game needs one long-running server for WebSockets and the in-memory rooms.
+Railway and Fly.io also work.
+
+**Vercel** opens the game, but is only good for trying it out. It closes every connection after a few minutes (players reconnect by themselves), and it may move players to another copy of the server, where their room does not exist. Accounts cannot be saved there, and the ZIP download is off. Use Render for real games. Netlify functions do not work.
 
 ---
 

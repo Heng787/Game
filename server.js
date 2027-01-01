@@ -22,6 +22,8 @@ const MAX_PLAYERS = 20;
 const TIME_SCALE = Number(process.env.TIME_SCALE) || 1;
 
 const app = express();
+// Vercel rewrites the files it deploys, so a ZIP made there would not work.
+if (process.env.VERCEL) app.get(['/download', '/download/info'], (_req, res) => res.status(503).type('text').send('The download is not available on this site.'));
 require('./download.js')(app, __dirname); // GET /download: the game as a ZIP
 app.use(require('compression')()); // about 4 times less to download for friends
 app.use('/voices', express.static(path.join(__dirname, 'public', 'voices'), { maxAge: '7d' })); // the narrator's recordings
@@ -903,4 +905,5 @@ server.listen(PORT, () => {
   console.log(`Werewolf server running at http://localhost:${PORT}`);
 });
 
-module.exports = { server, rooms };
+// Vercel only starts a file that exports the server itself. The tests use the two names.
+module.exports = Object.assign(server, { server, rooms });

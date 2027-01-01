@@ -20,7 +20,7 @@
     fetch('/download/info', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
       .then((info) => { size.textContent = `Version ${info.version}, ${(info.size / 1048576).toFixed(1)} MB`; })
-      .catch(() => { size.textContent = 'The download is not ready. The host may need to restart the game.'; });
+      .catch(() => { size.textContent = 'The download is not available here right now.'; });
   }
   window.WWGet = { open };
 })();
