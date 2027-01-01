@@ -10,7 +10,9 @@
 
   // ------------------------------------------------------------ state
   // WebSocket first: Vercel cannot do long-polling. Polling stays as the plan B for networks that block WebSocket.
-  const socket = io({ transports: ['websocket', 'polling'], tryAllTransports: true });
+  const SERVER = window.WW_SERVER || ''; // set when the game runs on another address than this website
+  if (SERVER) fetch(`${SERVER}/health`, { mode: 'no-cors' }).catch(() => {}); // a free server sleeps: wake it at once
+  const socket = io(SERVER || undefined, { transports: ['websocket', 'polling'], tryAllTransports: true });
   const $app = document.getElementById('app');
   const $toast = document.getElementById('toast');
   const LS = window.localStorage;

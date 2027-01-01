@@ -17,7 +17,7 @@
   const button = (text, className, onclick) => el('button', { type: 'button', textContent: text, className, onclick });
 
   // ------------------------------------------------------------ lost connection
-  let downSince = 0, banner = null, bannerTimer = null;
+  let downSince = 0, banner = null, bannerTimer = null, met = false; // met: connected at least once
   function showBanner() {
     if (!banner) {
       banner = el('div', { className: 'net-banner' },
@@ -29,7 +29,7 @@
     clearTimeout(bannerTimer);
     banner.classList.remove('back');
     banner.hidden = false;
-    banner.querySelector('.net-text').textContent = 'Connection lost. Getting you back…';
+    banner.querySelector('.net-text').textContent = met ? 'Connection lost. Getting you back…' : 'Waking up the game server. This can take a minute…';
     tick();
   }
   function hideBanner() { clearTimeout(bannerTimer); if (banner) banner.hidden = true; }
@@ -79,11 +79,12 @@
     setQuality('good');
     if (downSince) {
       banner.classList.add('back');
-      banner.querySelector('.net-text').textContent = "You're back!";
+      banner.querySelector('.net-text').textContent = met ? "You're back!" : 'The game is ready!';
       banner.querySelector('.net-secs').textContent = '';
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(hideBanner, 1800);
     }
+    met = true;
     downSince = 0;
     recent.length = 0;
     [150, 900, 1800].forEach((t) => setTimeout(measure, t));
@@ -246,6 +247,7 @@
       socket.io.reconnectionDelayMax(2000);
       socket.io.timeout(10000); // one try never hangs for longer
       socket.io.on('open', dropStale); // before socket.io replays what was pressed offline
+      setTimeout(() => { if (!met && !downSince && socket.active) { downSince = Date.now(); showBanner(); } }, 2500);
       socket.on('connect', onUp);
       socket.on('disconnect', onDown);
       socket.on('state', (s) => { myId = s.meId; remember(s); });

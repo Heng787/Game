@@ -180,7 +180,16 @@ Your PC has to stay on during the game.
 
 Railway and Fly.io also work.
 
-**Vercel** opens the game, but is only good for trying it out. It closes every connection after a few minutes (players reconnect by themselves), and it may move players to another copy of the server, where their room does not exist. Accounts cannot be saved there, and the ZIP download is off. Use Render for real games. Netlify functions do not work.
+**Vercel** opens the game, but is only good for trying it out. It closes every connection after a few minutes (players reconnect by themselves), and it may move players to another copy of the server, where their room does not exist. Accounts cannot be saved there, and the ZIP download is off. Netlify functions do not work.
+
+### Option C: Website on Vercel, game on Render
+Players use your Vercel link, and the page connects to the game on Render by itself.
+
+1. Do Option B and copy the `https://….onrender.com` link.
+2. On Vercel open the project, then **Settings → Environment Variables**. Add `GAME_SERVER` with that link as the value.
+3. **Deployments → ⋯ → Redeploy**, so Vercel uses it.
+
+If Render is asleep, the page says it is waking up the game server.
 
 ---
 
@@ -189,6 +198,7 @@ Railway and Fly.io also work.
 |---|---|---|
 | `PORT` | `3000` | Port to listen on (cloud hosts set this automatically) |
 | `MIN_PLAYERS` | `4` | Minimum players needed to start |
+| `GAME_SERVER` | empty | Only for the website on Vercel: the address where the game runs |
 | `WW_DATA` | `~/.werewolf-online` | Folder for the accounts file |
 
 ## Project structure

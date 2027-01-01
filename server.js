@@ -21,7 +21,21 @@ const MAX_PLAYERS = 20;
 // Lets the automated test run quickly. Leave at 1 for real games.
 const TIME_SCALE = Number(process.env.TIME_SCALE) || 1;
 
+/** Where the game really runs, when this copy is only the website (on Vercel). Empty: right here. */
+const GAME_SERVER = (() => {
+  const text = (process.env.GAME_SERVER || '').trim();
+  if (!text) return '';
+  try { return new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`).origin; } catch {
+    console.error('GAME_SERVER is not a web address, so it is ignored.');
+    return '';
+  }
+})();
+
 const app = express();
+app.get('/config.js', (_req, res) => res.set('Cache-Control', 'no-store').type('js').send(`window.WW_SERVER = ${JSON.stringify(GAME_SERVER)};`));
+// A website on another address may ask for these. They hold no secrets.
+app.use(['/health', '/version', '/download/info'], (_req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next(); });
+if (GAME_SERVER) app.get(['/version', '/download', '/download/info'], (req, res) => res.set('Cache-Control', 'no-store').redirect(307, GAME_SERVER + req.path));
 // Vercel rewrites the files it deploys, so a ZIP made there would not work.
 if (process.env.VERCEL) app.get(['/download', '/download/info'], (_req, res) => res.status(503).type('text').send('The download is not available on this site.'));
 require('./download.js')(app, __dirname); // GET /download: the game as a ZIP
@@ -41,6 +55,7 @@ const io = new Server(server, {
   pingInterval: 10000,
   pingTimeout: 20000, // a hiccup of 20 seconds does not drop anyone
   maxHttpBufferSize: 1e5,
+  cors: { origin: '*' }, // the website may be on another address; seats and accounts use tokens, never cookies
   // Big messages are squeezed for slow connections. No memory is kept between messages.
   perMessageDeflate: { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 3 } },
 });
